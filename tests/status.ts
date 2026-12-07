@@ -1,0 +1,62 @@
+/// <reference types="node" />
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { GROUPS, STALE_AFTER_MS, groupOf, type PullRequestLike, type ThreadState } from "../shared/status";
+
+const now = Date.parse("2026-12-07T12:00:00Z");
+const thread = (over: Partial<ThreadState> = {}): ThreadState => ({
+  status: "idle",
+  attentionReason: null,
+  lastActivityAt: "2026-12-07T11:00:00Z",
+  ...over,
+});
+const pr = (over: Partial<PullRequestLike> = {}): PullRequestLike => ({
+  number: 409,
+  state: "OPEN",
+  isMerged: false,
+  isDraft: false,
+  reviewDecision: "pending",
+  ...over,
+});
+
+test("groups follow the Claude Projects order", () => {
+  assert.deepEqual(GROUPS, ["ready", "waiting", "working", "landing", "idle", "resolved"]);
+});
+
+test("a running thread is working, even with an open pull request", () => {
+  assert.equal(groupOf(thread({ status: "running" }), null, now), "working");
+  assert.equal(groupOf(thread({ status: "initializing" }), pr(), now), "working");
+});
+
+test("a thread asking for permission or failing waits on you", () => {
+  assert.equal(groupOf(thread({ status: "running", attentionReason: "permission" }), null, now), "waiting");
+  assert.equal(groupOf(thread({ status: "error" }), null, now), "waiting");
+  assert.equal(groupOf(thread({ attentionReason: "error" }), pr(), now), "waiting");
+});
+
+test("an open pull request awaiting review is ready for review", () => {
+  assert.equal(groupOf(thread(), pr(), now), "ready");
+  assert.equal(groupOf(thread(), pr({ reviewDecision: "changes_requested" }), now), "ready");
+});
+
+test("an approved open pull request is landing", () => {
+  assert.equal(groupOf(thread(), pr({ reviewDecision: "approved" }), now), "landing");
+});
+
+test("a merged pull request resolves the thread", () => {
+  assert.equal(groupOf(thread(), pr({ state: "MERGED", isMerged: true }), now), "resolved");
+});
+
+test("a draft or closed pull request, or none, leaves a finished thread idle", () => {
+  assert.equal(groupOf(thread(), pr({ isDraft: true }), now), "idle");
+  assert.equal(groupOf(thread(), pr({ state: "CLOSED" }), now), "idle");
+  assert.equal(groupOf(thread(), null, now), "idle");
+});
+
+test("a thread quiet for a week resolves on its own, an open pull request still counts", () => {
+  const old = new Date(now - STALE_AFTER_MS - 1).toISOString();
+  assert.equal(groupOf(thread({ lastActivityAt: old }), null, now), "resolved");
+  assert.equal(groupOf(thread({ lastActivityAt: old }), pr(), now), "ready");
+  const recent = new Date(now - STALE_AFTER_MS + 60_000).toISOString();
+  assert.equal(groupOf(thread({ lastActivityAt: recent }), null, now), "idle");
+});
