@@ -56,6 +56,7 @@ const files = (over: Partial<StreamFiles> = {}): StreamFiles => ({
   memory: null,
   memoryPath: MEMORY_PATH,
   folder: "/streams/storefront",
+  threadModel: null,
   ...over,
 });
 const noInstructions = () => files();
@@ -87,6 +88,13 @@ test("the coordinator learns the stream's goal and repositories and how threads 
   assert.match(added, /create_workspace/);
   const thread = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), read)?.appendSystemPrompt ?? [];
   assert.equal(thread.some((block) => block.includes("/code/shop")), false);
+});
+
+test("the coordinator creates threads on the stream's thread model when one is set", () => {
+  const added = streamOpen(openRequest(coordinator.labels), () => files({ threadModel: "claude/claude-haiku-5-5" }))?.appendSystemPrompt?.[0] ?? "";
+  assert.match(added, /claude\/claude-haiku-5-5/);
+  const without = streamOpen(openRequest(coordinator.labels), noInstructions)?.appendSystemPrompt?.[0] ?? "";
+  assert.doesNotMatch(without, /thread model/i);
 });
 
 test("every agent of a stream gets the stream instructions, the coordinator included", () => {

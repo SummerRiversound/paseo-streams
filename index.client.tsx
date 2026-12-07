@@ -2,6 +2,7 @@ import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plug
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { Text } from "react-native";
 import { makeHeaderButtons } from "./client/header";
+import { StreamSettingsScreen } from "./client/settings-screen";
 import { addThreadLines } from "./client/thread-line";
 import { makeStreamsSidebarView } from "./client/sidebar-view";
 import { useWaitingCount } from "./client/stream-threads";
@@ -28,6 +29,7 @@ export default function contribute(client: PluginClientContext) {
   void headers.sync();
   const timer = setInterval(() => void headers.sync(), 30_000);
   client.addScreen({ id: "streams", title: "Streams", Component: makeStreamsScreen(client, headers.sync) });
+  client.addScreen({ id: "settings", title: "Stream settings", Component: StreamSettingsScreen });
   client.addSidebarHeaderItem({ id: "streams", title: "Streams", Component: StreamsItem });
   client.addSidebarView({
     id: "streams",

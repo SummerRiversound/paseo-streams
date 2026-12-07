@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createStreamFolder, listStreamFiles, listStreams, readStream, removeStreamFolder } from "../server/folders";
+import { createStreamFolder, listStreamFiles, listStreams, readStream, removeStreamFolder, updateStream } from "../server/folders";
 import { utimesSync } from "node:fs";
 
 const root = () => mkdtempSync(join(tmpdir(), "streams-"));
@@ -30,6 +30,7 @@ test("a created stream is listed and read back with its goal, repositories and i
     memory: "- Owner: payments\n",
     memoryPath: join(base, "storefront", "MEMORY.md"),
     folder: join(base, "storefront"),
+    threadModel: null,
   });
 });
 
@@ -96,4 +97,30 @@ test("files of a stream that does not exist, or a bad name, read as empty or ref
   const base = root();
   assert.deepEqual(listStreamFiles(base, "missing"), { artifacts: [], context: [] });
   assert.throws(() => listStreamFiles(base, "../etc"), /name/);
+});
+
+test("updating a stream saves its goal, repositories, thread model, instructions and memory", () => {
+  const base = root();
+  const repoDir = repo(base);
+  createStreamFolder(base, { name: "s", goal: "old", repos: [] });
+  updateStream(base, "s", { goal: "new goal", repos: [repoDir], threadModel: "claude/claude-haiku-5-5", instructions: "Target main.", memory: "- Owner: payments" });
+  const files = readStream(base, "s");
+  assert.equal(files?.goal, "new goal");
+  assert.deepEqual(files?.repos, [repoDir]);
+  assert.equal(files?.threadModel, "claude/claude-haiku-5-5");
+  assert.equal(files?.instructions, "Target main.");
+  assert.equal(files?.memory, "- Owner: payments");
+});
+
+test("an update with a bad repository or oversized text changes nothing", () => {
+  const base = root();
+  createStreamFolder(base, { name: "s", goal: "kept", repos: [] });
+  assert.throws(() => updateStream(base, "s", { goal: "lost", repos: [join(base, "missing")] }), /not a directory/);
+  assert.throws(() => updateStream(base, "s", { goal: "lost", instructions: "x".repeat(16_001) }), /16,000/);
+  assert.equal(readStream(base, "s")?.goal, "kept");
+  assert.equal(readStream(base, "s")?.instructions, null);
+});
+
+test("updating a stream that does not exist is refused", () => {
+  assert.throws(() => updateStream(root(), "missing", { goal: "x" }), /does not exist/);
 });

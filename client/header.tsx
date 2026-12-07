@@ -85,6 +85,16 @@ function menuButton(client: PluginClientContext, stream: StreamRecord, all: Stre
           icon: "LayoutGrid",
           behavior: { kind: "action", onPress: () => client.openScreen({ screenId: "streams" }) },
         },
+        {
+          kind: "item",
+          id: "settings",
+          title: "Stream settings",
+          icon: "Settings",
+          behavior: {
+            kind: "action",
+            onPress: () => client.openScreen({ screenId: "settings", params: { name: stream.name } }),
+          },
+        },
         ...(others.length ? [{ kind: "separator" as const, id: "switch" }] : []),
         // Button ids match ^[a-z][a-z0-9-]*$, so stream names (which may hold "_" or ".") cannot be used in them.
         ...others.map((other, index) => ({

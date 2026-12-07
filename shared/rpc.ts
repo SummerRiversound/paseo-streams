@@ -27,6 +27,7 @@ export const streamRecord = z.object({
   createdAt: z.string(),
   workspaceId: z.string().optional(),
   coordinatorId: z.string().optional(),
+  threadModel: z.string().optional(),
 });
 export type StreamRecord = z.infer<typeof streamRecord>;
 
@@ -59,4 +60,28 @@ export const streamFilesRpc = defineRpc({
   name: "streams.files",
   input: z.object({ name: z.string() }),
   output: z.object({ folder: z.string(), artifacts: z.array(streamFile), context: z.array(streamFile) }),
+});
+
+export const streamReadRpc = defineRpc({
+  name: "streams.read",
+  input: z.object({ name: z.string() }),
+  output: z.object({
+    record: streamRecord,
+    folder: z.string(),
+    instructions: z.string().nullable(),
+    memory: z.string().nullable(),
+  }),
+});
+
+export const streamUpdateRpc = defineRpc({
+  name: "streams.update",
+  input: z.object({
+    name: z.string(),
+    goal: z.string().max(500).optional(),
+    repos: z.array(z.string().min(1)).max(20).optional(),
+    threadModel: z.string().max(200).nullable().optional(),
+    instructions: z.string().optional(),
+    memory: z.string().optional(),
+  }),
+  output: z.object({ ok: z.literal(true) }),
 });
