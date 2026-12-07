@@ -1,6 +1,8 @@
 # Streams for Paseo
 
-One conversation runs a stream of work, like the Projects mode of the Claude desktop app: a coordinator chat starts a thread per task, every thread shares the stream's instructions and memory, and an Overview pane shows what is working, what waits on you and what each thread produced.
+One conversation runs a stream of work. Inspired by [Projects in Claude Code](https://code.claude.com/docs/en/claude-projects): a coordinator chat starts a thread per task, every thread shares the stream's instructions and memory, and an Overview pane shows what is working, what waits on you and what each thread produced.
+
+Streams is an independent plugin, not made by or affiliated with Anthropic.
 
 ![Streams](assets/cover.png)
 
