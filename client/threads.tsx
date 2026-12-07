@@ -1,4 +1,4 @@
-import { type AgentRef, type PluginAgentPanelProps, useAgent } from "@getpaseo/plugin/client";
+import { type AgentRef, type PluginAgentPanelProps, useAgent, useWorkspaceLayout } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -63,7 +63,7 @@ function ThreadRow(props: {
   pullRequests: DaemonState["pullRequests"];
   theme: PluginTheme;
   styles: Styles;
-  onOpen: (agentId: string) => void;
+  onOpen: (agentId: string, workspaceId: string) => void;
 }) {
   const { reference, group, pullRequests, theme, styles, onOpen } = props;
   const thread = useAgent(reference, (agent) => ({
@@ -82,7 +82,7 @@ function ThreadRow(props: {
       accessibilityRole="button"
       accessibilityLabel={`${name}, ${summary}`}
       style={styles.row}
-      onPress={() => onOpen(thread.id)}
+      onPress={() => onOpen(thread.id, thread.workspaceId)}
     >
       <View style={[styles.ring, { borderColor: ringColor(theme, group) }]} />
       <View style={styles.main}>
@@ -99,7 +99,20 @@ function ThreadRow(props: {
   );
 }
 
-export function ThreadsPanel({ theme, layout, params, navigation, workspaceId }: PluginAgentPanelProps) {
+export function ThreadsPanel({ theme, layout, params, navigation, workspaceId, tab: panelTab }: PluginAgentPanelProps) {
+  const workspaceLayout = useWorkspaceLayout(workspaceId);
+  // Like Claude Projects, a thread opens beside the list in this pane and the coordinator chat stays visible.
+  // Paseo shows only this workspace's agents in its tabs, so a thread working elsewhere (a repository
+  // worktree) opens in its own workspace instead.
+  const openThread = (agentId: string, threadWorkspaceId: string) => {
+    const pane = workspaceLayout.get().tabs.find((entry) => entry.id === panelTab.id)?.paneId ?? null;
+    if (threadWorkspaceId !== workspaceId || !pane) {
+      navigation?.openAgent({ agentId });
+      return;
+    }
+    const opened = workspaceLayout.open({ panelId: "paseo/agent", params: { agentId } }, { placement: { type: "pane", paneId: pane } });
+    if (opened.paneId !== pane) workspaceLayout.move(opened.tabId, { type: "pane", paneId: pane });
+  };
   const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
   const [collapsed, setCollapsed] = useState<ReadonlySet<Group>>(() => new Set(["resolved"]));
   const [tab, setTab] = useState<"threads" | "context">("threads");
@@ -190,7 +203,7 @@ export function ThreadsPanel({ theme, layout, params, navigation, workspaceId }:
                         pullRequests={pullRequests}
                         theme={theme}
                         styles={styles}
-                        onOpen={(agentId) => navigation?.openAgent({ agentId })}
+                        onOpen={openThread}
                       />
                     ))
                   : null}
