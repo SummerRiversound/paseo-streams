@@ -1,6 +1,7 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { join } from "node:path";
 import { STREAMS_ROOT, listStreamFiles, listStreams, readStream, updateStream } from "./server/folders";
+import { addStreamNotifications } from "./server/notify";
 import { threadState } from "./server/state";
 import { archiveStream, createStream, listStreamRecords } from "./server/streams";
 import { streamThreads } from "./server/threads";
@@ -39,5 +40,5 @@ export default function contribute(server: PluginServerContext) {
     updateStream(STREAMS_ROOT, name, patch);
     return { ok: true as const };
   });
-  return () => {};
+  return addStreamNotifications(server);
 }

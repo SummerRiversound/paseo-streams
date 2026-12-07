@@ -1,0 +1,51 @@
+import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { type NotifyEvent, streamNotification } from "../shared/notify";
+import { isCoordinator } from "../shared/streams";
+
+type Paseo = Parameters<Parameters<PluginServerContext["addHook"]>[1]>[1]["paseo"];
+
+/** The coordinator's words from the turn that just ended, for the notification body. */
+async function replyOf(paseo: Paseo, agentId: string, turnId: string | null): Promise<string> {
+  const page = await paseo.agents.ref(agentId).timeline.refetch({ direction: "tail", limit: 1, wholeTurns: true });
+  return page.entries
+    .filter((entry) => turnId === null || entry.turnId === turnId)
+    .map(({ item }) => (item.type === "assistant_message" ? item.text : ""))
+    .join("")
+    .trim();
+}
+
+async function send(
+  server: PluginServerContext,
+  agent: { id: string; title: string | null; background: boolean; labels: Record<string, string> },
+  event: NotifyEvent,
+  key: string,
+) {
+  const notification = streamNotification(agent, event);
+  if (!notification) return;
+  // An agent target is suppressed while the user is already looking at that agent.
+  await server.notifications.send({ ...notification, key, open: { type: "agent", agentId: agent.id } });
+}
+
+export function addStreamNotifications(server: PluginServerContext) {
+  const offTurn = server.addHook("agent.turn.after", async ({ agent, turnId, outcome }, { paseo }) => {
+    if (!agent.background) return;
+    const labels = (await paseo.agents.ref(agent.id).refresh())?.agent.labels ?? {};
+    const text =
+      outcome.kind === "failed"
+        ? outcome.error.message
+        : outcome.kind === "completed" && isCoordinator(labels)
+          ? await replyOf(paseo, agent.id, turnId)
+          : "";
+    await send(server, { ...agent, labels }, { kind: "turn", outcome: outcome.kind, text }, `turn:${agent.id}:${turnId ?? Date.now()}`);
+  });
+  const offPermission = server.addHook("agent.permission.before", async ({ agent, request }, { paseo }) => {
+    if (!agent.background) return;
+    const labels = (await paseo.agents.ref(agent.id).refresh())?.agent.labels ?? {};
+    const text = request.title ?? request.description ?? request.name;
+    await send(server, { ...agent, labels }, { kind: "permission", text }, `permission:${agent.id}:${request.id}`);
+  });
+  return () => {
+    offTurn();
+    offPermission();
+  };
+}
