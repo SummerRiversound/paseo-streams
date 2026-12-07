@@ -1,8 +1,11 @@
 {
   "id": "streams",
   "name": "Streams",
-  "description": "Claude-Projects-style streams: one coordinator chat starts threads, and a Threads panel shows their state.",
-  "media": [],
+  "description": "One coordinator chat starts threads that share instructions and memory, with a Threads panel showing their state, like Claude's Projects mode.",
+  "media": [
+    "assets/screenshot-stream.png",
+    "assets/screenshot-streams-list.png"
+  ],
   "requirements": {
     "paseo": ">=0.19.1"
   }
