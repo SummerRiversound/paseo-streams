@@ -4,6 +4,7 @@ import {
   type PluginSidebarViewProps,
   type WorkspaceRef,
   useAgent,
+  useAgents,
   useRpc,
   useWorkspace,
   useWorkspaces,
@@ -15,7 +16,7 @@ import { ScrollView, Text, View } from "react-native";
 import { type StreamRecord, streamsListRpc } from "../shared/rpc";
 import { GROUP_TITLES, type Group } from "../shared/status";
 import { ringColor, useStreamThreads, useWaitingCount } from "./stream-threads";
-import { Press, PulseDot } from "./motion";
+import { Chevron, Press, PulseDot } from "./motion";
 
 type Styles = ReturnType<typeof makeStyles>;
 type Navigation = PluginSidebarViewProps["navigation"];
@@ -90,7 +91,9 @@ function StreamItem(props: {
 }) {
   const { stream, theme, styles, navigation, activeKey } = props;
   const [open, setOpen] = useState(false);
-  const coordinator = useAgent(stream.coordinatorId ?? "", (agent) => ({
+  // The view spans hosts, so a bare agent id does not resolve here; look up the coordinator's ref first.
+  const [coordinatorRef] = useAgents({ where: (agent) => agent.id === stream.coordinatorId });
+  const coordinator = useAgent(coordinatorRef ?? "", (agent) => ({
     ref: agent.ref,
     id: agent.id,
     parentAgentId: agent.parentAgentId,
@@ -108,7 +111,7 @@ function StreamItem(props: {
         style={styles.row}
         onPress={() => setOpen((value) => !value)}
       >
-        <Text style={styles.secondary}>{open ? "▾" : "▸"}</Text>
+        <Chevron open={open} color={theme.colors.foregroundMuted} size={12} />
         <Text style={styles.label} numberOfLines={1}>
           {stream.name}
         </Text>
