@@ -5,7 +5,10 @@ Streams lets one coordinator chat run a stream of related work. You send tasks t
 ## What you see
 
 - **Streams screen.** A Streams row in the sidebar opens a list of your streams. **New stream** asks for a name, an optional goal and the repositories the stream works on, then opens the new stream.
-- **Coordinator chat and Threads panel.** Opening a stream shows the coordinator chat with the Threads panel on its right. Threads are grouped as Ready for review, Waiting on you, Working, Landing, Idle and Resolved. A thread with a pull request shows its number. Pressing a thread opens it.
+- **Coordinator chat and Threads panel.** Opening a stream shows the coordinator chat with the Threads panel on its right. Threads are grouped as Ready for review, Waiting on you, Working, Landing, Idle and Resolved. A thread with a pull request shows its number. Pressing a thread opens it beside the list, keeping the coordinator chat in view.
+- **Header.** The Threads button shows or hides the panel and carries a dot while a thread waits on you. The stream name menu switches streams and opens the stream settings.
+- **Threads in the chat.** Each thread the coordinator starts shows as a line in its chat with the thread's live state.
+- **Stream settings.** Edit the goal, the model new threads start on, the instructions, the memory and the repositories.
 - **Artifacts and Context.** Documents threads wrote appear as cards at the top of the panel. The Context tab lists the files you added and the files threads wrote; pressing one opens it in Paseo's file view.
 - **Suggested threads.** When the work is not clear yet, the coordinator suggests threads instead of starting them. With the Generative UI plugin installed, the suggestions show as a card with a Start button per thread; without it, as a numbered list.
 - **Waiting count.** The Streams sidebar row shows how many threads wait on you: a pending permission or an error.
@@ -26,7 +29,7 @@ The coordinator is a Claude agent in its own workspace, in auto mode, on Paseo's
 
 - Paseo 0.19.1 or later, with the Claude provider available. Tested on macOS.
 - Optional: the Generative UI plugin, for suggestion cards.
-- There are no settings. Streams always live in `~/Streams`.
+- There are no plugin-wide settings. Streams always live in `~/Streams`.
 
 ## Data and permissions
 
