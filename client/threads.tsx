@@ -1,14 +1,21 @@
-import { type AgentRef, type PluginAgentPanelProps, type PluginClientContext, useAgent } from "@getpaseo/plugin/client";
+import {
+  type AgentRef,
+  type PluginAgentPanelProps,
+  type PluginClientContext,
+  useAgent,
+  useTranslation,
+} from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { ArtifactsRow, ContextTab, useStreamFiles } from "./files";
-import { GROUP_TITLES, type Group, type PullRequestLike, ago, resolutionOf } from "../shared/status";
+import { type Group, type PullRequestLike, agoParts, resolutionOf } from "../shared/status";
 import { type DaemonState, ringColor, useStreamThreads } from "./stream-threads";
 import { STREAM_LABEL, isCoordinator } from "../shared/streams";
 import { Chevron, FadeIn, FlashOnChange, Press } from "./motion";
 import { openThread } from "./navigate";
+import { type Translate, messages } from "./i18n";
 
 type Styles = ReturnType<typeof makeStyles>;
 
@@ -59,25 +66,25 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
   };
 }
 
-function summaryOf(group: Group, pr: PullRequestLike | null, failed: boolean, markedResolved: boolean): string {
-  const number = pr?.number ? `PR #${pr.number}` : "The pull request";
+function summaryOf(t: Translate, group: Group, pr: PullRequestLike | null, failed: boolean, markedResolved: boolean): string {
+  const number = pr?.number;
   switch (group) {
     case "ready":
-      return `${number} is ready for review`;
+      return number ? t("summary.readyNumber", { number }) : t("summary.ready");
     case "landing":
-      return `${number} is approved`;
+      return number ? t("summary.landingNumber", { number }) : t("summary.landing");
     case "waiting":
-      return failed ? "Stopped with an error" : "Needs your approval";
+      return failed ? t("summary.failed") : t("summary.approval");
     case "working":
-      return "Working";
+      return t("summary.working");
     case "resolved":
-      if (markedResolved) return "Marked resolved";
-      return pr?.isMerged ? `${number} is merged` : "No activity for a week";
+      if (markedResolved) return t("summary.markedResolved");
+      if (!pr?.isMerged) return t("summary.stale");
+      return number ? t("summary.mergedNumber", { number }) : t("summary.merged");
     default:
-      return "Finished";
+      return t("summary.finished");
   }
 }
-
 
 function ThreadRow(props: {
   reference: AgentRef;
@@ -88,6 +95,7 @@ function ThreadRow(props: {
   onOpen: (agentId: string, workspaceId: string) => void;
 }) {
   const { reference, group, pullRequests, theme, styles, onOpen } = props;
+  const { t } = useTranslation(messages);
   const thread = useAgent(reference, (agent) => ({
     id: agent.id,
     title: agent.title,
@@ -99,7 +107,8 @@ function ThreadRow(props: {
   if (!thread) return null;
   const pr = pullRequests[thread.workspaceId] ?? null;
   const name = thread.title ?? thread.id;
-  const summary = summaryOf(group, pr, thread.failed, thread.markedResolved);
+  const summary = summaryOf(t, group, pr, thread.failed, thread.markedResolved);
+  const age = agoParts(Date.now() - Date.parse(thread.lastActivityAt));
   return (
     <FadeIn>
       <FlashOnChange id={thread.id} value={group} color={ringColor(theme, group)}>
@@ -127,7 +136,7 @@ function ThreadRow(props: {
               </View>
             ) : null}
           </View>
-          <Text style={styles.age}>{ago(Date.now() - Date.parse(thread.lastActivityAt))}</Text>
+          <Text style={styles.age}>{t(`age.${age.unit}`, { n: age.n })}</Text>
         </Press>
       </FlashOnChange>
     </FadeIn>
@@ -158,6 +167,7 @@ export function makeThreadsPanel(client: PluginClientContext) {
         coordinatorWorkspaceId: workspaceId,
       });
     const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
+    const { t } = useTranslation(messages);
     const [collapsed, setCollapsed] = useState<ReadonlySet<Group>>(() => new Set(["resolved"]));
     const [tab, setTab] = useState<"threads" | "context">("threads");
     const coordinator = useAgent(params.agentId, (agent) => ({
@@ -172,7 +182,7 @@ export function makeThreadsPanel(client: PluginClientContext) {
     if (!isCoordinator(coordinator.labels)) {
       return (
         <View style={[styles.screen, styles.body]}>
-          <Text style={styles.empty}>This agent does not coordinate a stream.</Text>
+          <Text style={styles.empty}>{t("panel.notCoordinator")}</Text>
         </View>
       );
     }
@@ -194,7 +204,7 @@ export function makeThreadsPanel(client: PluginClientContext) {
               onPress={() => setTab(name)}
             >
               <Text style={[styles.tabText, tab === name && styles.tabTextActive]}>
-                {name === "threads" ? "Threads" : "Context"}
+                {name === "threads" ? t("threads") : t("context")}
               </Text>
             </Press>
           ))}
@@ -210,7 +220,7 @@ export function makeThreadsPanel(client: PluginClientContext) {
             />
           ) : (
             <Text style={styles.empty}>
-              {files.error ? `Could not read the stream folder: ${files.error.message}` : "Loading…"}
+              {files.error ? t("panel.folderError", { message: files.error.message }) : t("loading")}
             </Text>
           )
         ) : null}
@@ -218,10 +228,10 @@ export function makeThreadsPanel(client: PluginClientContext) {
           <>
             {files.data ? <ArtifactsRow files={files.data.artifacts} theme={theme} workspaceId={workspaceId} /> : null}
             <Text style={styles.heading}>
-              {coordinator.labels[STREAM_LABEL]} · {total} {total === 1 ? "thread" : "threads"}
+              {t("panel.heading", { stream: coordinator.labels[STREAM_LABEL] ?? "", count: total })}
             </Text>
             {total === 0 ? (
-              <Text style={styles.empty}>No threads yet. Send work in the chat and threads appear here.</Text>
+              <Text style={styles.empty}>{t("panel.empty")}</Text>
             ) : null}
             {ordered.map(({ group, items }) => {
               const open = !collapsed.has(group);
@@ -230,13 +240,13 @@ export function makeThreadsPanel(client: PluginClientContext) {
                   <Press
                     accessibilityRole="button"
                     accessibilityState={{ expanded: open }}
-                    accessibilityLabel={`${GROUP_TITLES[group]}, ${items.length}`}
+                    accessibilityLabel={`${t(`group.${group}`)}, ${items.length}`}
                     style={styles.groupHeader}
                     onPress={() => toggle(group)}
                   >
                     <View style={styles.groupRow}>
                       <Text style={styles.groupTitle}>
-                        {GROUP_TITLES[group]} · {items.length}
+                        {t(`group.${group}`)} · {items.length}
                       </Text>
                       <Chevron open={open} color={theme.colors.foregroundMuted} />
                     </View>

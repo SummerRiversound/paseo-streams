@@ -1,7 +1,11 @@
 import { type PluginButton, type PluginButtonRegistration, type PluginClientContext, openExternalUrl } from "@getpaseo/plugin/client";
+import type { PluginText } from "@getpaseo/plugin";
+
+type Button = PluginButton<PluginText>;
 import { type StreamThread, streamThreadsRpc } from "../shared/rpc";
-import { RESOLUTION_KEY, nextWaiting, stateLine } from "../shared/status";
+import { RESOLUTION_KEY, agoParts, nextWaiting } from "../shared/status";
 import { goToStream } from "./navigate";
+import { messages } from "./i18n";
 
 type Data = Awaited<ReturnType<typeof fetchThreads>>;
 
@@ -11,8 +15,8 @@ function fetchThreads(client: PluginClientContext) {
 
 interface Registered {
   workspaceId: string;
-  pills: PluginButtonRegistration[];
-  header: PluginButtonRegistration[];
+  pills: PluginButtonRegistration<PluginText>[];
+  header: PluginButtonRegistration<PluginText>[];
 }
 
 function openNext(client: PluginClientContext, data: Data, thread: StreamThread) {
@@ -21,34 +25,34 @@ function openNext(client: PluginClientContext, data: Data, thread: StreamThread)
   if (next) goToStream(client, next.stream, { id: next.id, workspaceId: next.workspaceId });
 }
 
-function nextPill(client: PluginClientContext, data: Data, thread: StreamThread): PluginButton {
+function nextPill(client: PluginClientContext, data: Data, thread: StreamThread): Button {
   const others = data.threads.filter(
     (other) => other.stream === thread.stream && other.group === "waiting" && other.id !== thread.id,
   ).length;
   return {
-    title: "Open the next thread that waits on you",
+    title: messages.message("chrome.nextTitle"),
     icon: "BellDot",
-    label: `${others} waiting · Next ›`,
+    label: messages.message("chrome.next", { count: others }),
     visible: others > 0,
     behavior: { kind: "action", onPress: () => openNext(client, data, thread) },
   };
 }
 
-function threadMenu(client: PluginClientContext, data: Data, thread: StreamThread, sync: () => Promise<void>): PluginButton {
+function threadMenu(client: PluginClientContext, data: Data, thread: StreamThread, sync: () => Promise<void>): Button {
   const pr = data.pullRequests[thread.workspaceId];
   const resolved = thread.group === "resolved";
   const agent = () => client.paseo.agents.ref(thread.id);
   return {
-    title: "Thread actions",
+    title: messages.message("chrome.threadTitle"),
     icon: "ListTree",
-    label: "Thread",
+    label: messages.message("chrome.thread"),
     behavior: {
       kind: "menu",
       items: [
         {
           kind: "item",
           id: "resolve",
-          title: resolved ? "Reopen" : "Mark resolved",
+          title: messages.message(resolved ? "chrome.reopen" : "chrome.markResolved"),
           icon: resolved ? "RotateCcw" : "CircleCheck",
           behavior: {
             kind: "action",
@@ -61,7 +65,7 @@ function threadMenu(client: PluginClientContext, data: Data, thread: StreamThrea
         {
           kind: "item",
           id: "open-pr",
-          title: pr?.number ? `Open PR #${pr.number}` : "Open pull request",
+          title: pr?.number ? messages.message("chrome.openPrNumber", { number: pr.number }) : messages.message("chrome.openPr"),
           icon: "GitPullRequest",
           visible: Boolean(pr?.url),
           behavior: { kind: "action", onPress: () => (pr ? openExternalUrl(pr.url) : undefined) },
@@ -69,7 +73,7 @@ function threadMenu(client: PluginClientContext, data: Data, thread: StreamThrea
         {
           kind: "item",
           id: "coordinator",
-          title: "Show in coordinator chat",
+          title: messages.message("chrome.showCoordinator"),
           icon: "MessagesSquare",
           behavior: { kind: "action", onPress: () => goToStream(client, thread.stream) },
         },
@@ -77,7 +81,7 @@ function threadMenu(client: PluginClientContext, data: Data, thread: StreamThrea
         {
           kind: "item",
           id: "archive",
-          title: "Archive thread",
+          title: messages.message("chrome.archive"),
           icon: "Archive",
           behavior: {
             kind: "action",
@@ -92,25 +96,34 @@ function threadMenu(client: PluginClientContext, data: Data, thread: StreamThrea
   };
 }
 
+/**
+ * "Working · 3m" in the app's language. The age changes every minute, so this label is worded on each
+ * read (every 10 seconds) instead of being a message reference; a language switch shows on the next read.
+ */
+function stateLabel(client: PluginClientContext, thread: StreamThread, now: number): string {
+  const age = agoParts(now - Date.parse(thread.lastActivityAt));
+  return `${client.i18n.t(messages, `group.${thread.group}`)} · ${client.i18n.t(messages, `age.${age.unit}`, { n: age.n })}`;
+}
+
 /** A thread in its own worktree workspace gets the stream's way back, its state and its pull request up top. */
-function headerButtons(client: PluginClientContext, data: Data, thread: StreamThread, now: number): Record<string, PluginButton> {
+function headerButtons(client: PluginClientContext, data: Data, thread: StreamThread, now: number): Record<string, Button> {
   const pr = data.pullRequests[thread.workspaceId];
   const back = () => goToStream(client, thread.stream);
   return {
     "thread-back": {
-      title: `Back to ${thread.stream}`,
+      title: messages.message("chrome.back", { stream: thread.stream }),
       icon: "ArrowLeft",
       label: thread.stream,
       behavior: { kind: "action", onPress: back },
     },
     "thread-state": {
-      title: "Open the stream's Threads list",
+      title: messages.message("chrome.stateTitle"),
       icon: "CircleDot",
-      label: stateLine(thread.group, now - Date.parse(thread.lastActivityAt)),
+      label: stateLabel(client, thread, now),
       behavior: { kind: "action", onPress: back },
     },
     "thread-pr": {
-      title: pr?.number ? `Open PR #${pr.number}` : "Open pull request",
+      title: pr?.number ? messages.message("chrome.openPrNumber", { number: pr.number }) : messages.message("chrome.openPr"),
       icon: "GitPullRequest",
       label: pr?.number ? `#${pr.number}` : "PR",
       visible: Boolean(pr?.url),

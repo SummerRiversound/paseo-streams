@@ -1,4 +1,4 @@
-import { type PluginClientContext, type PluginTimelineItemProps, useAgent } from "@getpaseo/plugin/client";
+import { type PluginClientContext, type PluginTimelineItemProps, useAgent, useTranslation } from "@getpaseo/plugin/client";
 import { useEffect, useRef } from "react";
 import { Animated, Easing, Text, View } from "react-native";
 import { Press } from "./motion";
@@ -6,6 +6,7 @@ import { z } from "zod";
 import { threadFromToolCall } from "../shared/thread-calls";
 import { STREAM_LABEL } from "../shared/streams";
 import { goToStream, openThread } from "./navigate";
+import { messages } from "./i18n";
 
 const KIND = "stream-thread";
 const schema = z.object({
@@ -17,6 +18,7 @@ const schema = z.object({
 
 /** Three dots that pulse in turn while a thread works, like the dots after a working thread in Claude Projects. */
 function WorkingDots({ color }: { color: string }) {
+  const { t } = useTranslation(messages);
   const phase = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const loop = Animated.loop(
@@ -26,7 +28,7 @@ function WorkingDots({ color }: { color: string }) {
     return () => loop.stop();
   }, [phase]);
   return (
-    <View style={{ flexDirection: "row", gap: 3, marginLeft: 6 }} accessibilityLabel="Working">
+    <View style={{ flexDirection: "row", gap: 3, marginLeft: 6 }} accessibilityLabel={t("line.working")}>
       {[0, 1, 2].map((index) => (
         <Animated.View
           key={index}
@@ -50,6 +52,7 @@ function WorkingDots({ color }: { color: string }) {
 function makeThreadLine(client: PluginClientContext) {
   return function ThreadLine({ agentId, item, theme }: PluginTimelineItemProps<z.output<typeof schema>>) {
     const { title, agentId: threadId, failed } = item.data;
+    const { t } = useTranslation(messages);
     const coordinator = useAgent(agentId, (agent) => ({ workspaceId: agent.workspaceId, stream: agent.labels[STREAM_LABEL] }));
     const thread = useAgent(threadId ?? "", (agent) => ({
       status: agent.status,
@@ -75,7 +78,7 @@ function makeThreadLine(client: PluginClientContext) {
     return (
       <Press
         accessibilityRole={canOpen ? "button" : undefined}
-        accessibilityLabel={`Thread ${thread?.title ?? title}${working ? ", working" : ""}`}
+        accessibilityLabel={t(working ? "line.threadWorking" : "line.thread", { title: thread?.title ?? title })}
         disabled={!canOpen}
         onPress={open}
         style={{

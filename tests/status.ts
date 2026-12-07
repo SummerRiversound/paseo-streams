@@ -4,10 +4,10 @@ import { test } from "node:test";
 import {
   GROUPS,
   STALE_AFTER_MS,
+  agoParts,
   groupOf,
   isWaiting,
   nextWaiting,
-  stateLine,
   type PullRequestLike,
   type ThreadState,
 } from "../shared/status";
@@ -96,8 +96,8 @@ test("a thread waits on you while it fails or asks for permission", () => {
   assert.equal(isWaiting(thread({ attentionReason: "finished" })), false);
 });
 
-test("a thread's state line reads its group and age", () => {
-  assert.equal(stateLine("working", 0), "Working · 0m");
-  assert.equal(stateLine("waiting", 90 * 60_000), "Waiting on you · 2h");
-  assert.equal(stateLine("idle", 3 * 24 * 60 * 60_000), "Idle · 3d");
+test("elapsed time reads as minutes, then hours, then days", () => {
+  assert.deepEqual(agoParts(0), { n: 0, unit: "m" });
+  assert.deepEqual(agoParts(90 * 60_000), { n: 2, unit: "h" });
+  assert.deepEqual(agoParts(3 * 24 * 60 * 60_000), { n: 3, unit: "d" });
 });

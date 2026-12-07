@@ -1,4 +1,4 @@
-import { type PluginScreenProps, usePaseo, useRpc } from "@getpaseo/plugin/client";
+import { type PluginScreenProps, usePaseo, useRpc, useTranslation } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import {
   SettingsCard,
@@ -15,6 +15,7 @@ import { ScrollView, Text, View } from "react-native";
 import { streamReadRpc, streamUpdateRpc } from "../shared/rpc";
 import { INSTRUCTIONS_LIMIT } from "../shared/streams";
 import { Press } from "./motion";
+import { messages } from "./i18n";
 
 type Styles = ReturnType<typeof makeStyles>;
 type Patch = { goal?: string; repos?: string[]; threadModel?: string | null; instructions?: string; memory?: string };
@@ -31,6 +32,7 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
       borderWidth: 1,
       borderColor: theme.colors.border,
       backgroundColor: theme.colors.surface1,
+      color: theme.colors.foreground,
       fontSize: 13,
       textAlignVertical: "top" as const,
     },
@@ -52,18 +54,27 @@ function TextEditor(props: {
   saved: string;
   limit?: number;
   placeholder: string;
+  placeholderTextColor: string;
   styles: Styles;
   saving: boolean;
   onSave: (text: string) => void;
 }) {
-  const { saved, limit, placeholder, styles, saving, onSave } = props;
+  const { saved, limit, placeholder, placeholderTextColor, styles, saving, onSave } = props;
+  const { t } = useTranslation(messages);
   const [draft, setDraft] = useState(saved);
   useEffect(() => setDraft(saved), [saved]);
   const dirty = draft !== saved;
   const tooLong = limit !== undefined && draft.length > limit;
   return (
     <View>
-      <TextInput value={draft} onChangeText={setDraft} placeholder={placeholder} multiline style={styles.editor} />
+      <TextInput
+        value={draft}
+        onChangeText={setDraft}
+        placeholder={placeholder}
+        placeholderTextColor={placeholderTextColor}
+        multiline
+        style={styles.editor}
+      />
       <View style={styles.footer}>
         <Text style={[styles.count, tooLong && styles.over]}>
           {limit ? `${draft.length.toLocaleString()} / ${limit.toLocaleString()}` : ""}
@@ -71,7 +82,7 @@ function TextEditor(props: {
         {dirty ? (
           <>
             <Press accessibilityRole="button" style={[styles.button, styles.secondary]} onPress={() => setDraft(saved)}>
-              <Text style={styles.secondaryText}>Discard</Text>
+              <Text style={styles.secondaryText}>{t("settings.discard")}</Text>
             </Press>
             <Press
               accessibilityRole="button"
@@ -80,7 +91,7 @@ function TextEditor(props: {
               style={[styles.button, styles.primary, (tooLong || saving) && { opacity: 0.5 }]}
               onPress={() => onSave(draft)}
             >
-              <Text style={styles.primaryText}>{saving ? "Saving…" : "Save changes"}</Text>
+              <Text style={styles.primaryText}>{saving ? t("settings.saving") : t("settings.save")}</Text>
             </Press>
           </>
         ) : null}
@@ -91,6 +102,8 @@ function TextEditor(props: {
 
 export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProps) {
   const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
+  const { t } = useTranslation(messages);
+  const placeholderTextColor = theme.colors.foregroundMuted;
   const name = params.name ?? "";
   const read = useRpc(streamReadRpc);
   const update = useRpc(streamUpdateRpc);
@@ -111,18 +124,18 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
     mutationFn: (patch: Patch) => update({ name, ...patch }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["streams"] });
-      toast.show("Saved", { variant: "success" });
+      toast.show(t("settings.saved"), { variant: "success" });
     },
     onError: (error) => toast.error(error.message),
   });
 
   if (!name)
-    return <Text style={[styles.hint, { padding: 24 }]}>Open stream settings from a stream's header menu.</Text>;
+    return <Text style={[styles.hint, { padding: 24 }]}>{t("settings.noStream")}</Text>;
   if (stream.error) return <Text style={[styles.error, { padding: 24 }]}>{stream.error.message}</Text>;
-  if (!stream.data) return <Text style={[styles.hint, { padding: 24 }]}>Loading…</Text>;
+  if (!stream.data) return <Text style={[styles.hint, { padding: 24 }]}>{t("loading")}</Text>;
   const { record, folder, instructions, memory } = stream.data;
   const modelOptions = [
-    { label: "Let the coordinator choose", value: "" },
+    { label: t("settings.coordinatorChoose"), value: "" },
     ...(models.data ?? [])
       .filter((model) => !model.legacy)
       .map((model) => ({ label: model.label, value: `claude/${model.id}` })),
@@ -130,16 +143,16 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
-      <Text style={styles.title}>{record.name} settings</Text>
+      <Text style={styles.title}>{t("settings.title", { name: record.name })}</Text>
 
-      <SettingsSection title="General">
+      <SettingsSection title={t("settings.general")}>
         <SettingsCard>
-          <SettingsRow label="Name" hint={`The folder ${folder}`} />
+          <SettingsRow label={t("settings.name")} hint={t("settings.folder", { folder })} />
           <SettingsInput
-            label="Goal"
-            hint="One line the coordinator works toward."
+            label={t("settings.goal")}
+            hint={t("settings.goalHint")}
             initialValue={record.goal}
-            placeholder="Hold p95 API latency under 200 ms"
+            placeholder={t("screen.goalPlaceholder")}
             onChangeText={setGoal}
           />
           {goal !== null && goal !== record.goal ? (
@@ -149,31 +162,30 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
                 style={[styles.button, styles.primary]}
                 onPress={() => save.mutate({ goal }, { onSuccess: () => setGoal(null) })}
               >
-                <Text style={styles.primaryText}>Save goal</Text>
+                <Text style={styles.primaryText}>{t("settings.saveGoal")}</Text>
               </Press>
             </SettingsRow>
           ) : null}
           <SettingsSelect
-            label="Threads"
-            hint="The model the coordinator starts new threads on."
+            label={t("settings.threads")}
+            hint={t("settings.threadsHint")}
             value={record.threadModel ?? ""}
             options={modelOptions}
             onValueChange={(value) => save.mutate({ threadModel: value || null })}
           />
-          <SettingsRow label="Coordinator" hint="Change its model with the model picker in the coordinator chat." />
+          <SettingsRow label={t("settings.coordinator")} hint={t("settings.coordinatorHint")} />
         </SettingsCard>
       </SettingsSection>
 
       <SettingsSection
-        title="Instructions"
-        info="Sent to every agent of the stream when it opens. Changes reach agents the next time they open."
+        title={t("settings.instructions")}
+        info={t("settings.instructionsInfo")}
       >
         <TextEditor
           saved={instructions ?? ""}
           limit={INSTRUCTIONS_LIMIT}
-          placeholder={
-            "What the stream is for, which branch to start from, how a thread checks its work, what needs your go-ahead."
-          }
+          placeholder={t("settings.instructionsPlaceholder")}
+          placeholderTextColor={placeholderTextColor}
           styles={styles}
           saving={save.isPending}
           onSave={(text) => save.mutate({ instructions: text })}
@@ -181,13 +193,14 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
       </SettingsSection>
 
       <SettingsSection
-        title="Memory"
-        info="Notes the stream's agents keep, one per line. Agents add to it when asked to remember something."
+        title={t("settings.memory")}
+        info={t("settings.memoryInfo")}
       >
         <TextEditor
           saved={memory ?? ""}
           limit={INSTRUCTIONS_LIMIT}
-          placeholder="- The checkout API is owned by the payments team"
+          placeholder={t("settings.memoryPlaceholder")}
+          placeholderTextColor={placeholderTextColor}
           styles={styles}
           saving={save.isPending}
           onSave={(text) => save.mutate({ memory: text })}
@@ -195,12 +208,13 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
       </SettingsSection>
 
       <SettingsSection
-        title="Repositories"
-        info="One absolute path per line. Threads that change code work in a worktree of these."
+        title={t("settings.repositories")}
+        info={t("settings.repositoriesInfo")}
       >
         <TextEditor
           saved={record.repos.join("\n")}
-          placeholder="/Users/you/code/shop"
+          placeholder={t("settings.repositoriesPlaceholder")}
+          placeholderTextColor={placeholderTextColor}
           styles={styles}
           saving={save.isPending}
           onSave={(text) =>

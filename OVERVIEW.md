@@ -32,6 +32,7 @@ The coordinator is a Claude agent in its own workspace, in auto mode, on Paseo's
 - Paseo 0.19.1 or later, with the Claude provider available. Tested on macOS.
 - Optional: the Generative UI plugin, for suggestion cards.
 - There are no plugin-wide settings. Streams always live in `~/Streams`.
+- The plugin's screens follow Paseo's language setting in English and Korean; other languages show English.
 
 ## Data and permissions
 
