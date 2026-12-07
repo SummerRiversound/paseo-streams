@@ -69,6 +69,14 @@ test("a coordinator opening gets coordinator instructions naming its stream labe
   assert.match(result.appendSystemPrompt?.[1] ?? "", /"streams\/stream": "storefront"/);
 });
 
+test("the coordinator suggests threads as a genui card only when its prompt has the Inline UI reference", () => {
+  const added = streamOpen(openRequest(coordinator.labels), noInstructions)?.appendSystemPrompt?.[0] ?? "";
+  assert.match(added, /Inline UI reference/);
+  assert.match(added, /Card\("Start new threads"/);
+  assert.match(added, /Send\("Start thread: /);
+  assert.match(added, /numbered list/);
+});
+
 test("the coordinator learns the stream's goal and repositories and how threads use them", () => {
   const read = () => files({ goal: "Keep checkout fast", repos: ["/code/shop", "/code/api"] });
   const added = streamOpen(openRequest(coordinator.labels), read)?.appendSystemPrompt?.[0] ?? "";
