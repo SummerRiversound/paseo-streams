@@ -3,6 +3,7 @@ import type { PluginButton, PluginButtonRegistration } from "@getpaseo/plugin/cl
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { View } from "react-native";
 import { type StreamRecord, streamsListRpc } from "../shared/rpc";
+import { PulseDot } from "./motion";
 import { useStreamThreads } from "./stream-threads";
 
 const THREADS_PANEL = "streams/threads";
@@ -21,18 +22,9 @@ function threadsIcon(coordinatorId: string) {
       <View>
         <Icon name="ListTree" size={size} color={color} />
         {waiting ? (
-          <View
-            accessibilityLabel="A thread waits on you"
-            style={{
-              position: "absolute",
-              top: -2,
-              right: -3,
-              width: 7,
-              height: 7,
-              borderRadius: 4,
-              backgroundColor: theme.colors.accent,
-            }}
-          />
+          <View accessibilityLabel="A thread waits on you" style={{ position: "absolute", top: -2, right: -3 }}>
+            <PulseDot color={theme.colors.accent} size={7} />
+          </View>
         ) : null}
       </View>
     );

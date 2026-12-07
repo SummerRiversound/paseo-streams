@@ -3,9 +3,10 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, Modal, TextInput } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { type StreamRecord, streamCreateRpc, streamsListRpc } from "../shared/rpc";
 import { ROLE_LABEL, STREAM_LABEL } from "../shared/streams";
+import { Press } from "./motion";
 
 type Styles = ReturnType<typeof makeStyles>;
 type OpenStream = (stream: StreamRecord) => void;
@@ -27,6 +28,7 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
       borderColor: theme.colors.border,
       backgroundColor: theme.colors.surface1,
     },
+    cardHover: { borderColor: theme.colors.accent, backgroundColor: theme.colors.surface2 },
     newCard: {
       borderStyle: "dashed" as const,
       backgroundColor: "transparent",
@@ -78,12 +80,13 @@ function StreamCard({ stream, styles, onOpen }: { stream: StreamRecord; styles: 
   });
   const openable = Boolean(stream.workspaceId && stream.coordinatorId);
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={`Open stream ${stream.name}`}
       accessibilityState={{ disabled: !openable }}
       disabled={!openable}
       style={styles.card}
+      hoverStyle={styles.cardHover}
       onPress={() => onOpen(stream)}
     >
       <Text style={styles.name} numberOfLines={1}>
@@ -99,7 +102,7 @@ function StreamCard({ stream, styles, onOpen }: { stream: StreamRecord; styles: 
           ? `${threads.length} ${threads.length === 1 ? "thread" : "threads"}${working.length ? ` · ${working.length} working` : ""}`
           : "No coordinator recorded in stream.json"}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -175,14 +178,14 @@ function NewStreamDialog(props: {
         </Text>
         {mutation.error ? <Text style={styles.error}>{mutation.error.message}</Text> : null}
         <View style={styles.actions}>
-          <Pressable
+          <Press
             accessibilityRole="button"
             style={[styles.button, styles.secondary]}
             onPress={() => onOpenChange(false)}
           >
             <Text style={[styles.buttonText, styles.secondaryText]}>Cancel</Text>
-          </Pressable>
-          <Pressable
+          </Press>
+          <Press
             accessibilityRole="button"
             accessibilityState={{ disabled: !name.trim() || mutation.isPending }}
             disabled={!name.trim() || mutation.isPending}
@@ -190,7 +193,7 @@ function NewStreamDialog(props: {
             onPress={() => mutation.mutate()}
           >
             <Text style={styles.buttonText}>{mutation.isPending ? "Creating…" : "Create stream"}</Text>
-          </Pressable>
+          </Press>
         </View>
       </Modal.Content>
     </Modal>
@@ -230,10 +233,10 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
       <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
         <View style={styles.header}>
           <Text style={styles.title}>Streams</Text>
-          <Pressable accessibilityRole="button" style={styles.button} onPress={() => setDialogOpen(true)}>
+          <Press accessibilityRole="button" style={styles.button} onPress={() => setDialogOpen(true)}>
             <Icon name="Plus" size={16} color={theme.colors.accentForeground} />
             <Text style={styles.buttonText}>New stream</Text>
-          </Pressable>
+          </Press>
         </View>
         {query.isPending ? <Text style={styles.muted}>Loading streams…</Text> : null}
         {query.error ? <Text style={styles.error}>Could not read streams: {query.error.message}</Text> : null}
@@ -242,14 +245,14 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
             {query.data.streams.map((stream) => (
               <StreamCard key={stream.name} stream={stream} styles={styles} onOpen={openStream} />
             ))}
-            <Pressable
+            <Press
               accessibilityRole="button"
               accessibilityLabel="New stream"
               style={[styles.card, styles.newCard]}
               onPress={() => setDialogOpen(true)}
             >
               <Text style={styles.muted}>+ New stream</Text>
-            </Pressable>
+            </Press>
           </View>
         ) : null}
         <NewStreamDialog

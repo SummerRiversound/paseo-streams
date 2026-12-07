@@ -5,7 +5,8 @@ import {
   useWorkspaceLayout,
 } from "@getpaseo/plugin/client";
 import { useEffect, useRef } from "react";
-import { Animated, Easing, Pressable, Text, View } from "react-native";
+import { Animated, Easing, Text, View } from "react-native";
+import { Press } from "./motion";
 import { z } from "zod";
 import { threadFromToolCall } from "../shared/thread-calls";
 
@@ -79,12 +80,12 @@ function ThreadLine({ agentId, item, theme }: PluginTimelineItemProps<z.output<t
 
   const color = failed || thread?.status === "error" ? theme.colors.statusDanger : theme.colors.foregroundMuted;
   return (
-    <Pressable
+    <Press
       accessibilityRole={canOpen ? "button" : undefined}
       accessibilityLabel={`Thread ${thread?.title ?? title}${working ? ", working" : ""}`}
       disabled={!canOpen}
       onPress={open}
-      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+      style={{
         flexDirection: "row",
         alignItems: "center",
         alignSelf: "flex-start",
@@ -92,15 +93,15 @@ function ThreadLine({ agentId, item, theme }: PluginTimelineItemProps<z.output<t
         paddingHorizontal: 6,
         marginLeft: -6,
         borderRadius: 6,
-        backgroundColor: pressed ? theme.colors.surface2 : hovered && canOpen ? theme.colors.surface1 : "transparent",
-      })}
+      }}
+      hoverStyle={canOpen ? { backgroundColor: theme.colors.surface1 } : undefined}
     >
       <Text style={{ color: theme.colors.foregroundMuted, fontSize: 14, marginRight: 6 }}>└</Text>
       <Text style={{ color, fontSize: 14 }} numberOfLines={1}>
         {thread?.title ?? title}
       </Text>
       {working ? <WorkingDots color={theme.colors.foregroundMuted} /> : null}
-    </Pressable>
+    </Press>
   );
 }
 
