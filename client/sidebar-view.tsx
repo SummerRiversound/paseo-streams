@@ -11,10 +11,11 @@ import {
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { type StreamRecord, streamsListRpc } from "../shared/rpc";
 import { GROUP_TITLES, type Group } from "../shared/status";
 import { ringColor, useStreamThreads, useWaitingCount } from "./stream-threads";
+import { Press, PulseDot } from "./motion";
 
 type Styles = ReturnType<typeof makeStyles>;
 type Navigation = PluginSidebarViewProps["navigation"];
@@ -34,6 +35,7 @@ function makeStyles(theme: PluginTheme) {
     },
     row: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, minHeight: 28, paddingHorizontal: 12 },
     selected: { backgroundColor: theme.colors.surface2, borderRadius: 6 },
+    hover: { backgroundColor: theme.colors.surface1, borderRadius: 6 },
     label: { color: theme.colors.foreground, fontSize: 12, lineHeight: 16, flex: 1 },
     secondary: { color: theme.colors.foregroundMuted, fontSize: 11 },
     group: { color: theme.colors.foregroundMuted, fontSize: 11, paddingLeft: 32, paddingTop: 6 },
@@ -41,6 +43,15 @@ function makeStyles(theme: PluginTheme) {
     ring: { width: 9, height: 9, borderRadius: 5, borderWidth: 1.5 },
     count: { color: theme.colors.statusWarning, fontSize: 11 },
   };
+}
+
+function WaitingBadge({ count, theme, styles }: { count: number; theme: PluginTheme; styles: Styles }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <PulseDot color={theme.colors.statusWarning} size={6} />
+      <Text style={styles.count}>{count}</Text>
+    </View>
+  );
 }
 
 function ThreadItem(props: {
@@ -55,7 +66,8 @@ function ThreadItem(props: {
   const title = useAgent(reference, (agent) => agent.title ?? agent.id);
   if (title === null) return null;
   return (
-    <Pressable
+    <Press
+      hoverStyle={styles.hover}
       accessibilityRole="button"
       accessibilityLabel={`Open thread ${title}, ${GROUP_TITLES[group]}`}
       style={[styles.row, { paddingLeft: 40 }, activeKey === reference.key && styles.selected]}
@@ -65,7 +77,7 @@ function ThreadItem(props: {
       <Text style={styles.label} numberOfLines={1}>
         {title}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -88,7 +100,8 @@ function StreamItem(props: {
   const waiting = ordered.find((entry) => entry.group === "waiting")?.items.length ?? 0;
   return (
     <View>
-      <Pressable
+      <Press
+        hoverStyle={styles.hover}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLabel={`Stream ${stream.name}${waiting ? `, ${waiting} waiting on you` : ""}`}
@@ -99,11 +112,12 @@ function StreamItem(props: {
         <Text style={styles.label} numberOfLines={1}>
           {stream.name}
         </Text>
-        {waiting ? <Text style={styles.count}>● {waiting}</Text> : null}
-      </Pressable>
+        {waiting ? <WaitingBadge count={waiting} theme={theme} styles={styles} /> : null}
+      </Press>
       {open && coordinator ? (
         <>
-          <Pressable
+          <Press
+            hoverStyle={styles.hover}
             accessibilityRole="button"
             accessibilityLabel={`Open the coordinator of ${stream.name}`}
             style={[styles.row, { paddingLeft: 32 }, activeKey === coordinator.ref.key && styles.selected]}
@@ -111,7 +125,7 @@ function StreamItem(props: {
           >
             <View style={[styles.dot, { backgroundColor: theme.colors.accent }]} />
             <Text style={styles.label}>Coordinator</Text>
-          </Pressable>
+          </Press>
           {ordered.map(({ group, items }) => (
             <View key={group}>
               <Text style={styles.group}>
@@ -159,7 +173,8 @@ function WorkspaceItem(props: {
           ? theme.colors.accent
           : theme.colors.statusSuccess;
   return (
-    <Pressable
+    <Press
+      hoverStyle={styles.hover}
       accessibilityRole="button"
       accessibilityLabel={`Open workspace ${workspace.title}`}
       style={[styles.row, active && styles.selected]}
@@ -172,7 +187,7 @@ function WorkspaceItem(props: {
       <Text style={styles.secondary} numberOfLines={1}>
         {workspace.project}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -191,15 +206,16 @@ export function makeStreamsSidebarView(client: PluginClientContext) {
     const activeKey = active.agent?.key ?? null;
     return (
       <ScrollView contentContainerStyle={styles.list}>
-        <Pressable
+        <Press
+          hoverStyle={styles.hover}
           accessibilityRole="button"
           accessibilityLabel={`All streams${waiting ? `, ${waiting} waiting on you` : ""}`}
           style={styles.row}
           onPress={() => client.openScreen({ screenId: "streams" })}
         >
           <Text style={[styles.section, { paddingHorizontal: 0, flex: 1 }]}>STREAMS</Text>
-          {waiting ? <Text style={styles.count}>● {waiting}</Text> : null}
-        </Pressable>
+          {waiting ? <WaitingBadge count={waiting} theme={theme} styles={styles} /> : null}
+        </Press>
         {streams.error ? (
           <Text style={[styles.secondary, { paddingHorizontal: 12 }]}>Could not read streams.</Text>
         ) : null}

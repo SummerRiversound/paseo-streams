@@ -1,6 +1,7 @@
 import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
+import { PulseDot } from "./client/motion";
 import { makeHeaderButtons } from "./client/header";
 import { StreamSettingsScreen } from "./client/settings-screen";
 import { addThreadLines } from "./client/thread-line";
@@ -18,7 +19,12 @@ function StreamsItem({ currentScreen, openScreen, theme }: PluginSidebarItemProp
       active={currentScreen?.screenId === "streams"}
       onPress={() => openScreen({ screenId: "streams" })}
       trailing={
-        waiting ? <Text style={{ color: theme.colors.statusWarning, fontSize: 12 }}>● {waiting}</Text> : undefined
+        waiting ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <PulseDot color={theme.colors.statusWarning} size={6} />
+            <Text style={{ color: theme.colors.statusWarning, fontSize: 12 }}>{waiting}</Text>
+          </View>
+        ) : undefined
       }
     />
   );

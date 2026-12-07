@@ -11,9 +11,10 @@ import {
 } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { streamReadRpc, streamUpdateRpc } from "../shared/rpc";
 import { INSTRUCTIONS_LIMIT } from "../shared/streams";
+import { Press } from "./motion";
 
 type Styles = ReturnType<typeof makeStyles>;
 type Patch = { goal?: string; repos?: string[]; threadModel?: string | null; instructions?: string; memory?: string };
@@ -69,14 +70,10 @@ function TextEditor(props: {
         </Text>
         {dirty ? (
           <>
-            <Pressable
-              accessibilityRole="button"
-              style={[styles.button, styles.secondary]}
-              onPress={() => setDraft(saved)}
-            >
+            <Press accessibilityRole="button" style={[styles.button, styles.secondary]} onPress={() => setDraft(saved)}>
               <Text style={styles.secondaryText}>Discard</Text>
-            </Pressable>
-            <Pressable
+            </Press>
+            <Press
               accessibilityRole="button"
               accessibilityState={{ disabled: tooLong || saving }}
               disabled={tooLong || saving}
@@ -84,7 +81,7 @@ function TextEditor(props: {
               onPress={() => onSave(draft)}
             >
               <Text style={styles.primaryText}>{saving ? "Saving…" : "Save changes"}</Text>
-            </Pressable>
+            </Press>
           </>
         ) : null}
       </View>
@@ -147,13 +144,13 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
           />
           {goal !== null && goal !== record.goal ? (
             <SettingsRow label="">
-              <Pressable
+              <Press
                 accessibilityRole="button"
                 style={[styles.button, styles.primary]}
                 onPress={() => save.mutate({ goal }, { onSuccess: () => setGoal(null) })}
               >
                 <Text style={styles.primaryText}>Save goal</Text>
-              </Pressable>
+              </Press>
             </SettingsRow>
           ) : null}
           <SettingsSelect

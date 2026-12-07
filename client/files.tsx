@@ -3,9 +3,10 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Markdown } from "@getpaseo/plugin/client/ui";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { type StreamFile, streamFilesRpc } from "../shared/rpc";
 import { ARTIFACTS_DIR, CONTEXT_DIR } from "../shared/streams";
+import { Press } from "./motion";
 
 type Styles = ReturnType<typeof makeStyles>;
 
@@ -18,7 +19,9 @@ function makeStyles(theme: PluginTheme) {
   return {
     section: { color: theme.colors.foregroundMuted, fontSize: 14, marginTop: 8, marginBottom: 8 },
     cards: { gap: 10, paddingBottom: 4 },
-    card: { width: CARD_WIDTH, gap: 6 },
+    card: { width: CARD_WIDTH, gap: 6, borderRadius: 10, padding: 4, margin: -4 },
+    cardHover: { backgroundColor: theme.colors.surface1 },
+    rowHover: { backgroundColor: theme.colors.surface1 },
     preview: {
       height: CARD_PREVIEW_HEIGHT,
       padding: 8,
@@ -32,7 +35,16 @@ function makeStyles(theme: PluginTheme) {
     cardTitle: { color: theme.colors.foreground, fontSize: 13, flex: 1 },
     cardMeta: { flexDirection: "row" as const, gap: 6 },
     age: { color: theme.colors.foregroundMuted, fontSize: 12 },
-    row: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, minHeight: 40, paddingVertical: 6 },
+    row: {
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      gap: 8,
+      minHeight: 40,
+      paddingVertical: 6,
+      paddingHorizontal: 8,
+      marginHorizontal: -8,
+      borderRadius: 8,
+    },
     rowText: { color: theme.colors.foreground, fontSize: 14, flex: 1 },
     hint: { color: theme.colors.foregroundMuted, fontSize: 13 },
   };
@@ -78,7 +90,7 @@ export function ArtifactsRow({
   if (files.length === 0) return null;
   return (
     <View>
-      <Pressable
+      <Press
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLabel={`Artifacts, ${files.length}`}
@@ -87,15 +99,16 @@ export function ArtifactsRow({
         <Text style={styles.section}>
           Artifacts · {files.length} {open ? "⌄" : "›"}
         </Text>
-      </Pressable>
+      </Press>
       {open ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cards}>
           {files.map((file) => (
-            <Pressable
+            <Press
               key={file.path}
               accessibilityRole="button"
               accessibilityLabel={`Open ${file.name}`}
               style={styles.card}
+              hoverStyle={styles.cardHover}
               onPress={() => openFile(file)}
             >
               <View style={styles.preview}>
@@ -107,7 +120,7 @@ export function ArtifactsRow({
                 </Text>
                 <Text style={styles.age}>{ago(file.modifiedAt)}</Text>
               </View>
-            </Pressable>
+            </Press>
           ))}
         </ScrollView>
       ) : null}
@@ -150,19 +163,20 @@ function FileRows({
   return (
     <>
       {files.map((file) => (
-        <Pressable
+        <Press
           key={file.path}
           accessibilityRole="button"
           accessibilityLabel={file.isDirectory ? `Folder ${file.name}` : `Open ${file.name}`}
           disabled={file.isDirectory}
           style={styles.row}
+          hoverStyle={styles.rowHover}
           onPress={() => onOpen(file)}
         >
           <Text style={styles.rowText} numberOfLines={1}>
             {file.isDirectory ? `${file.name}/` : file.name}
           </Text>
           <Text style={styles.age}>{ago(file.modifiedAt)}</Text>
-        </Pressable>
+        </Press>
       ))}
     </>
   );

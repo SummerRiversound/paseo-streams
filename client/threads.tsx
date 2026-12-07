@@ -2,11 +2,12 @@ import { type AgentRef, type PluginAgentPanelProps, useAgent, useWorkspaceLayout
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { ArtifactsRow, ContextTab, useStreamFiles } from "./files";
 import { GROUP_TITLES, type Group, type PullRequestLike } from "../shared/status";
 import { type DaemonState, ringColor, useStreamThreads } from "./stream-threads";
 import { STREAM_LABEL, isCoordinator } from "../shared/streams";
+import { Chevron, FadeIn, FlashOnChange, Press } from "./motion";
 
 type Styles = ReturnType<typeof makeStyles>;
 
@@ -17,7 +18,17 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     heading: { color: theme.colors.foregroundMuted, fontSize: 13, marginTop: 12, marginBottom: 4 },
     groupHeader: { paddingVertical: 10, minHeight: 44, justifyContent: "center" as const, marginTop: 8 },
     groupTitle: { color: theme.colors.foregroundMuted, fontSize: 14 },
-    row: { flexDirection: "row" as const, gap: 10, paddingVertical: 8, minHeight: 44 },
+    row: {
+      flexDirection: "row" as const,
+      gap: 10,
+      paddingVertical: 8,
+      paddingHorizontal: 8,
+      marginHorizontal: -8,
+      borderRadius: 8,
+      minHeight: 44,
+    },
+    rowHover: { backgroundColor: theme.colors.surface1 },
+    groupRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6 },
     ring: { width: 14, height: 14, borderRadius: 7, borderWidth: 2, marginTop: 3 },
     main: { flex: 1, minWidth: 0 },
     title: { color: theme.colors.foreground, fontSize: 15 },
@@ -27,7 +38,7 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     // The tree line from the status ring down to the pull request, as Claude Projects draws it.
     tree: {
       position: "absolute" as const,
-      left: 6,
+      left: 14,
       top: 22,
       bottom: 14,
       width: 10,
@@ -93,30 +104,36 @@ function ThreadRow(props: {
   const name = thread.title ?? thread.id;
   const summary = summaryOf(group, pr, thread.failed);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${name}, ${summary}`}
-      style={styles.row}
-      onPress={() => onOpen(thread.id, thread.workspaceId)}
-    >
-      <StatusMark group={group} theme={theme} styles={styles} />
-      {pr?.number && group !== "working" ? <View style={styles.tree} /> : null}
-      <View style={styles.main}>
-        <Text style={styles.title} numberOfLines={1}>
-          {name}
-        </Text>
-        <Text style={styles.summary} numberOfLines={1}>
-          {summary}
-        </Text>
-        {pr?.number && group !== "working" ? (
-          <View style={styles.branch}>
-            <Icon name="GitPullRequest" size={14} color={theme.colors.statusSuccess} />
-            <Text style={styles.pr}>#{pr.number}</Text>
+    <FadeIn>
+      <FlashOnChange id={thread.id} value={group} color={ringColor(theme, group)}>
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel={`${name}, ${summary}`}
+          style={styles.row}
+          hoverStyle={styles.rowHover}
+          pressScale={0.985}
+          onPress={() => onOpen(thread.id, thread.workspaceId)}
+        >
+          <StatusMark group={group} theme={theme} styles={styles} />
+          {pr?.number && group !== "working" ? <View style={styles.tree} /> : null}
+          <View style={styles.main}>
+            <Text style={styles.title} numberOfLines={1}>
+              {name}
+            </Text>
+            <Text style={styles.summary} numberOfLines={1}>
+              {summary}
+            </Text>
+            {pr?.number && group !== "working" ? (
+              <View style={styles.branch}>
+                <Icon name="GitPullRequest" size={14} color={theme.colors.statusSuccess} />
+                <Text style={styles.pr}>#{pr.number}</Text>
+              </View>
+            ) : null}
           </View>
-        ) : null}
-      </View>
-      <Text style={styles.age}>{ago(thread.lastActivityAt, Date.now())}</Text>
-    </Pressable>
+          <Text style={styles.age}>{ago(thread.lastActivityAt, Date.now())}</Text>
+        </Press>
+      </FlashOnChange>
+    </FadeIn>
   );
 }
 
@@ -180,7 +197,7 @@ export function ThreadsPanel({ theme, layout, params, navigation, workspaceId, t
     <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
       <View style={styles.tabs} accessibilityRole="tablist">
         {(["threads", "context"] as const).map((name) => (
-          <Pressable
+          <Press
             key={name}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === name }}
@@ -190,7 +207,7 @@ export function ThreadsPanel({ theme, layout, params, navigation, workspaceId, t
             <Text style={[styles.tabText, tab === name && styles.tabTextActive]}>
               {name === "threads" ? "Threads" : "Context"}
             </Text>
-          </Pressable>
+          </Press>
         ))}
       </View>
       {tab === "context" ? (
@@ -221,17 +238,20 @@ export function ThreadsPanel({ theme, layout, params, navigation, workspaceId, t
             const open = !collapsed.has(group);
             return (
               <View key={group}>
-                <Pressable
+                <Press
                   accessibilityRole="button"
                   accessibilityState={{ expanded: open }}
                   accessibilityLabel={`${GROUP_TITLES[group]}, ${items.length}`}
                   style={styles.groupHeader}
                   onPress={() => toggle(group)}
                 >
-                  <Text style={styles.groupTitle}>
-                    {GROUP_TITLES[group]} · {items.length} {open ? "⌄" : "›"}
-                  </Text>
-                </Pressable>
+                  <View style={styles.groupRow}>
+                    <Text style={styles.groupTitle}>
+                      {GROUP_TITLES[group]} · {items.length}
+                    </Text>
+                    <Chevron open={open} color={theme.colors.foregroundMuted} />
+                  </View>
+                </Press>
                 {open
                   ? items.map((reference) => (
                       <ThreadRow
