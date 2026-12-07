@@ -1,8 +1,7 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { createGreeting } from "./server/greeting";
-import { greetingRpc } from "./shared/greeting";
+import { coordinatorOpen } from "./shared/streams";
 
 export default function contribute(server: PluginServerContext) {
-  server.handle(greetingRpc, createGreeting);
+  server.addHook("agent.open.before", async ({ request }) => coordinatorOpen(request));
   return () => {};
 }
