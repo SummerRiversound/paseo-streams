@@ -8,6 +8,7 @@ import {
   streamOpen,
   isThreadOf,
   type AgentLike,
+  type StreamFiles,
 } from "../shared/streams";
 
 const coordinator: AgentLike = {
@@ -47,9 +48,18 @@ test("the coordinator itself and agents of other streams are not threads", () =>
   assert.equal(isThreadOf({ id: "t4", parentAgentId: "other", labels: {} }, coordinator), false);
 });
 
-const noInstructions = () => ({ instructions: null, goal: "", repos: [] });
-const instructionsOf = (files: Record<string, string>) => (stream: string) =>
-  stream in files ? { instructions: files[stream]!, goal: "", repos: [] } : null;
+const MEMORY_PATH = "/streams/storefront/MEMORY.md";
+const files = (over: Partial<StreamFiles> = {}): StreamFiles => ({
+  instructions: null,
+  goal: "",
+  repos: [],
+  memory: null,
+  memoryPath: MEMORY_PATH,
+  ...over,
+});
+const noInstructions = () => files();
+const instructionsOf = (byStream: Record<string, string>) => (stream: string) =>
+  stream in byStream ? files({ instructions: byStream[stream]! }) : null;
 
 test("a coordinator opening gets coordinator instructions naming its stream label", () => {
   const result = streamOpen(openRequest(coordinator.labels, ["keep this"]), noInstructions);
@@ -59,34 +69,60 @@ test("a coordinator opening gets coordinator instructions naming its stream labe
 });
 
 test("the coordinator learns the stream's goal and repositories and how threads use them", () => {
-  const read = () => ({ instructions: null, goal: "Keep checkout fast", repos: ["/code/shop", "/code/api"] });
+  const read = () => files({ goal: "Keep checkout fast", repos: ["/code/shop", "/code/api"] });
   const added = streamOpen(openRequest(coordinator.labels), read)?.appendSystemPrompt?.[0] ?? "";
   assert.match(added, /Keep checkout fast/);
   assert.match(added, /\/code\/shop/);
   assert.match(added, /\/code\/api/);
   assert.match(added, /create_workspace/);
-  assert.equal(streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), read), undefined);
+  const thread = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), read)?.appendSystemPrompt ?? [];
+  assert.equal(thread.some((block) => block.includes("/code/shop")), false);
 });
 
 test("every agent of a stream gets the stream instructions, the coordinator included", () => {
   const read = instructionsOf({ storefront: "Target the develop branch.\n" });
   const thread = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), read);
-  assert.deepEqual(thread?.appendSystemPrompt, ["Stream instructions:\nTarget the develop branch."]);
+  assert.equal(thread?.appendSystemPrompt?.[0], "Stream instructions:\nTarget the develop branch.");
   const coord = streamOpen(openRequest(coordinator.labels), read);
-  assert.equal(coord?.appendSystemPrompt?.length, 2);
+  assert.equal(coord?.appendSystemPrompt?.length, 3);
   assert.match(coord?.appendSystemPrompt?.[1] ?? "", /Target the develop branch/);
 });
 
-test("agents without a stream label, or a stream without instructions, open unchanged", () => {
+test("agents without a stream label, or of a stream with no stream.json, open unchanged", () => {
   const read = instructionsOf({ storefront: "Target the develop branch." });
   assert.equal(streamOpen(openRequest({}), read), undefined);
   assert.equal(streamOpen(openRequest({ [STREAM_LABEL]: "billing" }), read), undefined);
-  assert.equal(streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), instructionsOf({ storefront: "  \n" })), undefined);
+});
+
+test("blank instructions add no instructions block", () => {
+  const blocks = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), instructionsOf({ storefront: "  \n" }))?.appendSystemPrompt ?? [];
+  assert.equal(blocks.some((block) => block.startsWith("Stream instructions")), false);
+});
+
+test("every agent of a stream reads the shared memory and learns where to add to it", () => {
+  const read = () => files({ memory: "- Checkout API owner is the payments team\n" });
+  const [block] = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), read)?.appendSystemPrompt ?? [];
+  assert.match(block ?? "", /Checkout API owner is the payments team/);
+  assert.match(block ?? "", /\/streams\/storefront\/MEMORY\.md/);
+  assert.match(block ?? "", /append one short line/);
+});
+
+test("a stream with no memory yet still tells agents where to write the first note", () => {
+  const [block] = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), noInstructions)?.appendSystemPrompt ?? [];
+  assert.match(block ?? "", /\/streams\/storefront\/MEMORY\.md/);
+  assert.match(block ?? "", /No notes yet/);
+});
+
+test("memory longer than the limit is cut at the limit", () => {
+  const long = "y".repeat(INSTRUCTIONS_LIMIT + 10);
+  const [block] = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), () => files({ memory: long }))?.appendSystemPrompt ?? [];
+  assert.equal(block?.includes("y".repeat(INSTRUCTIONS_LIMIT + 1)), false);
+  assert.equal(block?.includes("y".repeat(INSTRUCTIONS_LIMIT)), true);
 });
 
 test("a stream label that is not a plain name never reaches the file reader", () => {
   const asked: string[] = [];
-  const read = (stream: string) => (asked.push(stream), { instructions: "leak", goal: "", repos: [] });
+  const read = (stream: string) => (asked.push(stream), files({ instructions: "leak" }));
   for (const bad of ["../etc", "a/b", ".hidden", ""]) {
     assert.equal(streamOpen(openRequest({ [STREAM_LABEL]: bad }), read), undefined);
   }
