@@ -3,17 +3,22 @@ import {
   type PluginAgentPanelProps,
   useAgent,
   useAgents,
-  usePaseo,
+  useRpc,
 } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
-import { useQueries } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { threadStateRpc } from "../shared/rpc";
 import { GROUPS, GROUP_TITLES, type Group, type PullRequestLike, groupOf } from "../shared/status";
 import { STREAM_LABEL, isCoordinator, isThreadOf } from "../shared/streams";
 
 type Styles = ReturnType<typeof makeStyles>;
-type PullRequests = Readonly<Record<string, PullRequestLike | null>>;
+interface DaemonState {
+  pullRequests: Readonly<Record<string, PullRequestLike | null>>;
+  awaitingPermission: Readonly<Record<string, boolean>>;
+}
+const EMPTY_STATE: DaemonState = { pullRequests: {}, awaitingPermission: {} };
 
 function makeStyles(theme: PluginTheme, compact: boolean) {
   return {
@@ -47,7 +52,7 @@ function ringColor(theme: PluginTheme, group: Group): string {
   }
 }
 
-function summaryOf(group: Group, pr: PullRequestLike | null, attention: string | null): string {
+function summaryOf(group: Group, pr: PullRequestLike | null, failed: boolean): string {
   const number = pr?.number ? `PR #${pr.number}` : "The pull request";
   switch (group) {
     case "ready":
@@ -55,7 +60,7 @@ function summaryOf(group: Group, pr: PullRequestLike | null, attention: string |
     case "landing":
       return `${number} is approved`;
     case "waiting":
-      return attention === "permission" ? "Needs your approval" : "Stopped with an error";
+      return failed ? "Stopped with an error" : "Needs your approval";
     case "working":
       return "Working";
     case "resolved":
@@ -72,23 +77,25 @@ function ago(iso: string, now: number): string {
   return `${Math.round(minutes / (60 * 24))}d`;
 }
 
-/** Each thread's pull request, read from Paseo's GitHub runtime of the thread's workspace. */
-function usePullRequests(workspaceIds: readonly string[]): PullRequests {
-  const paseo = usePaseo();
-  const results = useQueries({
-    queries: workspaceIds.map((id) => ({
-      queryKey: ["streams", "pull-request", id],
-      queryFn: async () => (await paseo.workspaces.ref(id).refresh())?.githubRuntime?.pullRequest ?? null,
-      refetchInterval: 60_000,
-    })),
+/**
+ * Pull requests and pending permissions live on the daemon, not in the app's agent snapshots,
+ * so the panel asks for them every 15 seconds.
+ */
+function useDaemonState(agentIds: readonly string[], workspaceIds: readonly string[]): DaemonState {
+  const readState = useRpc(threadStateRpc);
+  const query = useQuery({
+    queryKey: ["streams", "thread-state", agentIds, workspaceIds],
+    queryFn: () => readState({ agentIds: [...agentIds], workspaceIds: [...workspaceIds] }),
+    refetchInterval: 15_000,
+    enabled: agentIds.length > 0,
   });
-  return Object.fromEntries(workspaceIds.map((id, index) => [id, results[index]?.data ?? null]));
+  return query.data ?? EMPTY_STATE;
 }
 
 function ThreadRow(props: {
   reference: AgentRef;
   group: Group;
-  pullRequests: PullRequests;
+  pullRequests: DaemonState["pullRequests"];
   theme: PluginTheme;
   styles: Styles;
   onOpen: (agentId: string) => void;
@@ -98,13 +105,13 @@ function ThreadRow(props: {
     id: agent.id,
     title: agent.title,
     workspaceId: agent.workspaceId,
-    attention: agent.attentionReason,
+    failed: agent.status === "error" || agent.attentionReason === "error",
     lastActivityAt: agent.lastActivityAt,
   }));
   if (!thread) return null;
   const pr = pullRequests[thread.workspaceId] ?? null;
   const name = thread.title ?? thread.id;
-  const summary = summaryOf(group, pr, thread.attention);
+  const summary = summaryOf(group, pr, thread.failed);
   return (
     <Pressable
       accessibilityRole="button"
@@ -137,11 +144,20 @@ export function ThreadsPanel({ theme, layout, params, navigation }: PluginAgentP
   }));
   const where = (agent: Parameters<typeof isThreadOf>[0]) => coordinator !== null && isThreadOf(agent, coordinator);
   const byWorkspace = useAgents({ where, groupBy: (agent) => agent.workspaceId });
-  const pullRequests = usePullRequests(byWorkspace.map((group) => group.key));
+  const state = useDaemonState(
+    byWorkspace.flatMap((group) => group.items.map((item) => item.id)),
+    byWorkspace.map((group) => group.key),
+  );
+  const pullRequests = state.pullRequests;
   const groups = useAgents({
     where,
     orderBy: ["lastActivityAt", "desc"],
-    groupBy: (agent) => groupOf(agent, pullRequests[agent.workspaceId] ?? null, Date.now()),
+    groupBy: (agent) =>
+      groupOf(
+        state.awaitingPermission[agent.id] ? { ...agent, attentionReason: "permission" } : agent,
+        pullRequests[agent.workspaceId] ?? null,
+        Date.now(),
+      ),
   });
   const ordered = [...groups].sort((a, b) => GROUPS.indexOf(a.key as Group) - GROUPS.indexOf(b.key as Group));
   const total = groups.reduce((sum, group) => sum + group.items.length, 0);
