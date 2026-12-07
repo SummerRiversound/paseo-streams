@@ -1,13 +1,8 @@
-import {
-  type PluginClientContext,
-  type PluginScreenProps,
-  useAgents,
-  useRpc,
-} from "@getpaseo/plugin/client";
+import { type PluginClientContext, type PluginScreenProps, useAgents, useRpc } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, Modal, TextInput } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { type StreamRecord, streamCreateRpc, streamsListRpc } from "../shared/rpc";
 import { ROLE_LABEL, STREAM_LABEL } from "../shared/streams";
@@ -32,7 +27,12 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
       borderColor: theme.colors.border,
       backgroundColor: theme.colors.surface1,
     },
-    newCard: { borderStyle: "dashed" as const, backgroundColor: "transparent", alignItems: "center" as const, justifyContent: "center" as const },
+    newCard: {
+      borderStyle: "dashed" as const,
+      backgroundColor: "transparent",
+      alignItems: "center" as const,
+      justifyContent: "center" as const,
+    },
     name: { color: theme.colors.foreground, fontSize: 16, fontWeight: "600" as const },
     goal: { color: theme.colors.foregroundMuted, fontSize: 13 },
     meta: { color: theme.colors.foregroundMuted, fontSize: 12, marginTop: "auto" as const },
@@ -72,7 +72,9 @@ function StreamCard({ stream, styles, onOpen }: { stream: StreamRecord; styles: 
   });
   const working = useAgents({
     where: (agent) =>
-      agent.labels[STREAM_LABEL] === stream.name && agent.labels[ROLE_LABEL] !== "coordinator" && agent.status === "running",
+      agent.labels[STREAM_LABEL] === stream.name &&
+      agent.labels[ROLE_LABEL] !== "coordinator" &&
+      agent.status === "running",
   });
   const openable = Boolean(stream.workspaceId && stream.coordinatorId);
   return (
@@ -107,21 +109,31 @@ function NewStreamDialog(props: {
   styles: Styles;
   theme: PluginTheme;
   onCreated: OpenStream;
+  onStreamsChanged: () => void;
 }) {
-  const { open, onOpenChange, styles, theme, onCreated } = props;
+  const { open, onOpenChange, styles, theme, onCreated, onStreamsChanged } = props;
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
   const [repos, setRepos] = useState("");
   const create = useRpc(streamCreateRpc);
   const queryClient = useQueryClient();
   const mutation = useMutation({
-    mutationFn: () => create({ name, goal, repos: repos.split("\n").map((line) => line.trim()).filter(Boolean) }),
+    mutationFn: () =>
+      create({
+        name,
+        goal,
+        repos: repos
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean),
+      }),
     onSuccess: async (stream) => {
       await queryClient.invalidateQueries({ queryKey: ["streams", "list"] });
       onOpenChange(false);
       setName("");
       setGoal("");
       setRepos("");
+      onStreamsChanged();
       onCreated(stream);
     },
   });
@@ -137,7 +149,9 @@ function NewStreamDialog(props: {
           style={styles.input}
           accessibilityLabel="Name"
         />
-        <Text style={styles.hint}>Letters, digits, ".", "_" or "-". It becomes the folder ~/Streams/{name || "<name>"}.</Text>
+        <Text style={styles.hint}>
+          Letters, digits, ".", "_" or "-". It becomes the folder ~/Streams/{name || "<name>"}.
+        </Text>
         <Text style={styles.label}>What do you want to work on? (optional)</Text>
         <TextInput
           value={goal}
@@ -156,10 +170,16 @@ function NewStreamDialog(props: {
           style={[styles.input, { minHeight: 72, textAlignVertical: "top" }]}
           accessibilityLabel="Repositories, one absolute path per line"
         />
-        <Text style={styles.hint}>One absolute path per line. Threads that change code work in a worktree of these.</Text>
+        <Text style={styles.hint}>
+          One absolute path per line. Threads that change code work in a worktree of these.
+        </Text>
         {mutation.error ? <Text style={styles.error}>{mutation.error.message}</Text> : null}
         <View style={styles.actions}>
-          <Pressable accessibilityRole="button" style={[styles.button, styles.secondary]} onPress={() => onOpenChange(false)}>
+          <Pressable
+            accessibilityRole="button"
+            style={[styles.button, styles.secondary]}
+            onPress={() => onOpenChange(false)}
+          >
             <Text style={[styles.buttonText, styles.secondaryText]}>Cancel</Text>
           </Pressable>
           <Pressable
@@ -177,8 +197,8 @@ function NewStreamDialog(props: {
   );
 }
 
-export function makeStreamsScreen(client: PluginClientContext) {
-  return function StreamsScreen({ theme, layout, navigation }: PluginScreenProps) {
+export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged: () => void) {
+  return function StreamsScreen({ theme, layout, navigation, params }: PluginScreenProps) {
     const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
     const [dialogOpen, setDialogOpen] = useState(false);
     const list = useRpc(streamsListRpc);
@@ -194,6 +214,17 @@ export function makeStreamsScreen(client: PluginClientContext) {
       );
       navigation?.openWorkspace({ workspaceId: stream.workspaceId });
     };
+
+    // The header menu switches streams by opening this screen with { open: <name> }.
+    const opened = useRef<string | null>(null);
+    useEffect(() => {
+      const target = params.open;
+      if (!target || opened.current === target || !query.data) return;
+      const stream = query.data.streams.find((candidate) => candidate.name === target);
+      if (!stream) return;
+      opened.current = target;
+      openStream(stream);
+    });
 
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
@@ -227,6 +258,7 @@ export function makeStreamsScreen(client: PluginClientContext) {
           styles={styles}
           theme={theme}
           onCreated={openStream}
+          onStreamsChanged={onStreamsChanged}
         />
       </ScrollView>
     );
