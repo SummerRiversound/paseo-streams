@@ -1,7 +1,7 @@
 {
   "id": "streams",
   "name": "Streams",
-  "description": "One coordinator chat starts threads that share instructions and memory, with an Overview pane showing what each thread is doing, like Claude's Projects mode.",
+  "description": "Inspired by Projects in Claude Code: one coordinator chat starts threads that share instructions and memory, with an Overview pane showing what each thread is doing.",
   "media": [
     "assets/cover.png",
     "assets/demo.mp4",
