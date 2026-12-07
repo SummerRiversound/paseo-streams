@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { type StreamRecord, streamCreateRpc, streamsListRpc } from "../shared/rpc";
 import { ROLE_LABEL, STREAM_LABEL } from "../shared/streams";
+import { openThread, showStream } from "./navigate";
 import { Press } from "./motion";
 
 type Styles = ReturnType<typeof makeStyles>;
@@ -209,24 +210,27 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
 
     const openStream: OpenStream = (stream) => {
       if (!stream.workspaceId || !stream.coordinatorId) return;
-      const workspaceLayout = client.workspaceLayout(stream.workspaceId);
-      const chat = workspaceLayout.open({ panelId: "paseo/agent", params: { agentId: stream.coordinatorId } });
-      workspaceLayout.open(
-        { panelId: "threads", params: { agentId: stream.coordinatorId } },
-        { placement: chat.paneId ? { type: "split", paneId: chat.paneId, side: "right", size: 0.4 } : undefined },
-      );
-      navigation?.openWorkspace({ workspaceId: stream.workspaceId });
+      showStream(client, navigation, { workspaceId: stream.workspaceId, coordinatorId: stream.coordinatorId });
     };
 
-    // The header menu switches streams by opening this screen with { open: <name> }.
+    // Buttons without navigation (the header menu, a thread's header and pills, chat lines) open this
+    // screen with { open: <stream>, thread?, threadWorkspace?, at }, and it navigates for them.
     const opened = useRef<string | null>(null);
     useEffect(() => {
       const target = params.open;
-      if (!target || opened.current === target || !query.data) return;
+      const key = `${target}|${params.thread ?? ""}|${params.at ?? ""}`;
+      if (!target || opened.current === key || !query.data) return;
       const stream = query.data.streams.find((candidate) => candidate.name === target);
-      if (!stream) return;
-      opened.current = target;
-      openStream(stream);
+      if (!stream?.workspaceId || !stream.coordinatorId) return;
+      opened.current = key;
+      if (params.thread && params.threadWorkspace) {
+        openThread(client, navigation, {
+          threadId: params.thread,
+          threadWorkspaceId: params.threadWorkspace,
+          coordinatorId: stream.coordinatorId,
+          coordinatorWorkspaceId: stream.workspaceId,
+        });
+      } else openStream(stream);
     });
 
     return (

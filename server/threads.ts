@@ -1,0 +1,54 @@
+import type { RpcOutput } from "@getpaseo/plugin";
+import type { PluginHandlerContext } from "@getpaseo/plugin/server";
+import type { StreamThread, streamThreadsRpc } from "../shared/rpc";
+import { type PullRequestLike, groupOf, resolutionOf } from "../shared/status";
+import { STREAM_LABEL, isCoordinator } from "../shared/streams";
+import { STREAMS_ROOT, listStreams } from "./folders";
+
+type Output = RpcOutput<typeof streamThreadsRpc>;
+
+/** Lists each stream's threads by its label and groups them the way the Threads panel does. */
+export async function streamThreads(_input: unknown, { paseo }: PluginHandlerContext): Promise<Output> {
+  const now = Date.now();
+  const pulls = new Map<string, (PullRequestLike & { url: string }) | null>();
+  const pullRequestOf = async (workspaceId: string) => {
+    if (!pulls.has(workspaceId)) {
+      const pr = (await paseo.workspaces.ref(workspaceId).refresh())?.githubRuntime?.pullRequest;
+      pulls.set(workspaceId, pr ?? null);
+    }
+    return pulls.get(workspaceId) ?? null;
+  };
+  const threads: StreamThread[] = [];
+  for (const stream of listStreams(STREAMS_ROOT)) {
+    const { workspaceId: coordinatorWorkspaceId, coordinatorId } = stream;
+    if (!coordinatorWorkspaceId || !coordinatorId) continue;
+    const { entries } = await paseo.agents.list({ filter: { labels: { [STREAM_LABEL]: stream.name } }, page: { limit: 200 } });
+    for (const { agent } of entries) {
+      if (agent.id === coordinatorId || isCoordinator(agent.labels) || !agent.workspaceId || agent.archivedAt) continue;
+      // Threads beside the coordinator share its workspace, whose pull request is not theirs.
+      const pr = agent.workspaceId === coordinatorWorkspaceId ? null : await pullRequestOf(agent.workspaceId);
+      const waitsOnPermission = agent.pendingPermissions.length > 0;
+      // The app's lastActivityAt is not on the wire; updatedAt moves with every turn and status change.
+      const lastActivityAt = agent.updatedAt;
+      threads.push({
+        id: agent.id,
+        title: agent.title ?? null,
+        workspaceId: agent.workspaceId,
+        stream: stream.name,
+        coordinatorId,
+        coordinatorWorkspaceId,
+        group: groupOf(
+          { ...agent, lastActivityAt, attentionReason: waitsOnPermission ? "permission" : (agent.attentionReason ?? null) },
+          pr,
+          now,
+          resolutionOf(agent.metadata ?? {}),
+        ),
+        lastActivityAt,
+      });
+    }
+  }
+  threads.sort((a, b) => Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt));
+  const pullRequests: Output["pullRequests"] = {};
+  for (const [id, pr] of pulls) pullRequests[id] = pr ? { number: pr.number, url: pr.url } : null;
+  return { threads, pullRequests };
+}

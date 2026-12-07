@@ -1,13 +1,14 @@
-import { type AgentRef, type PluginAgentPanelProps, useAgent, useWorkspaceLayout } from "@getpaseo/plugin/client";
+import { type AgentRef, type PluginAgentPanelProps, type PluginClientContext, useAgent } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { ArtifactsRow, ContextTab, useStreamFiles } from "./files";
-import { GROUP_TITLES, type Group, type PullRequestLike } from "../shared/status";
+import { GROUP_TITLES, type Group, type PullRequestLike, ago, resolutionOf } from "../shared/status";
 import { type DaemonState, ringColor, useStreamThreads } from "./stream-threads";
 import { STREAM_LABEL, isCoordinator } from "../shared/streams";
 import { Chevron, FadeIn, FlashOnChange, Press } from "./motion";
+import { openThread } from "./navigate";
 
 type Styles = ReturnType<typeof makeStyles>;
 
@@ -58,7 +59,7 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
   };
 }
 
-function summaryOf(group: Group, pr: PullRequestLike | null, failed: boolean): string {
+function summaryOf(group: Group, pr: PullRequestLike | null, failed: boolean, markedResolved: boolean): string {
   const number = pr?.number ? `PR #${pr.number}` : "The pull request";
   switch (group) {
     case "ready":
@@ -70,18 +71,13 @@ function summaryOf(group: Group, pr: PullRequestLike | null, failed: boolean): s
     case "working":
       return "Working";
     case "resolved":
+      if (markedResolved) return "Marked resolved";
       return pr?.isMerged ? `${number} is merged` : "No activity for a week";
     default:
       return "Finished";
   }
 }
 
-function ago(iso: string, now: number): string {
-  const minutes = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
-  if (minutes < 60) return `${minutes}m`;
-  if (minutes < 60 * 24) return `${Math.round(minutes / 60)}h`;
-  return `${Math.round(minutes / (60 * 24))}d`;
-}
 
 function ThreadRow(props: {
   reference: AgentRef;
@@ -98,11 +94,12 @@ function ThreadRow(props: {
     workspaceId: agent.workspaceId,
     failed: agent.status === "error" || agent.attentionReason === "error",
     lastActivityAt: agent.lastActivityAt,
+    markedResolved: resolutionOf(agent.metadata) === "resolved",
   }));
   if (!thread) return null;
   const pr = pullRequests[thread.workspaceId] ?? null;
   const name = thread.title ?? thread.id;
-  const summary = summaryOf(group, pr, thread.failed);
+  const summary = summaryOf(group, pr, thread.failed, thread.markedResolved);
   return (
     <FadeIn>
       <FlashOnChange id={thread.id} value={group} color={ringColor(theme, group)}>
@@ -130,7 +127,7 @@ function ThreadRow(props: {
               </View>
             ) : null}
           </View>
-          <Text style={styles.age}>{ago(thread.lastActivityAt, Date.now())}</Text>
+          <Text style={styles.age}>{ago(Date.now() - Date.parse(thread.lastActivityAt))}</Text>
         </Press>
       </FlashOnChange>
     </FadeIn>
@@ -151,125 +148,118 @@ function StatusMark({ group, theme, styles }: { group: Group; theme: PluginTheme
   );
 }
 
-export function ThreadsPanel({ theme, layout, params, navigation, workspaceId, tab: panelTab }: PluginAgentPanelProps) {
-  const workspaceLayout = useWorkspaceLayout(workspaceId);
-  // Like Claude Projects, a thread opens beside the list in this pane and the coordinator chat stays visible.
-  // Paseo shows only this workspace's agents in its tabs, so a thread working elsewhere (a repository
-  // worktree) opens in its own workspace instead.
-  const openThread = (agentId: string, threadWorkspaceId: string) => {
-    const pane = workspaceLayout.get().tabs.find((entry) => entry.id === panelTab.id)?.paneId ?? null;
-    if (threadWorkspaceId !== workspaceId || !pane) {
-      navigation?.openAgent({ agentId });
-      return;
-    }
-    const opened = workspaceLayout.open(
-      { panelId: "paseo/agent", params: { agentId } },
-      { placement: { type: "pane", paneId: pane } },
-    );
-    if (opened.paneId !== pane) workspaceLayout.move(opened.tabId, { type: "pane", paneId: pane });
-  };
-  const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
-  const [collapsed, setCollapsed] = useState<ReadonlySet<Group>>(() => new Set(["resolved"]));
-  const [tab, setTab] = useState<"threads" | "context">("threads");
-  const coordinator = useAgent(params.agentId, (agent) => ({
-    id: agent.id,
-    parentAgentId: agent.parentAgentId,
-    labels: agent.labels,
-  }));
-  const { ordered, total, pullRequests } = useStreamThreads(coordinator);
-  const files = useStreamFiles(coordinator?.labels[STREAM_LABEL]);
+export function makeThreadsPanel(client: PluginClientContext) {
+  return function ThreadsPanel({ theme, layout, params, navigation, workspaceId }: PluginAgentPanelProps) {
+    const openRow = (agentId: string, threadWorkspaceId: string) =>
+      openThread(client, navigation, {
+        threadId: agentId,
+        threadWorkspaceId,
+        coordinatorId: params.agentId,
+        coordinatorWorkspaceId: workspaceId,
+      });
+    const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
+    const [collapsed, setCollapsed] = useState<ReadonlySet<Group>>(() => new Set(["resolved"]));
+    const [tab, setTab] = useState<"threads" | "context">("threads");
+    const coordinator = useAgent(params.agentId, (agent) => ({
+      id: agent.id,
+      parentAgentId: agent.parentAgentId,
+      labels: agent.labels,
+    }));
+    const { ordered, total, pullRequests } = useStreamThreads(coordinator);
+    const files = useStreamFiles(coordinator?.labels[STREAM_LABEL]);
 
-  if (!coordinator) return <View style={styles.screen} />;
-  if (!isCoordinator(coordinator.labels)) {
+    if (!coordinator) return <View style={styles.screen} />;
+    if (!isCoordinator(coordinator.labels)) {
+      return (
+        <View style={[styles.screen, styles.body]}>
+          <Text style={styles.empty}>This agent does not coordinate a stream.</Text>
+        </View>
+      );
+    }
+    const toggle = (group: Group) =>
+      setCollapsed((current) => {
+        const next = new Set(current);
+        if (!next.delete(group)) next.add(group);
+        return next;
+      });
     return (
-      <View style={[styles.screen, styles.body]}>
-        <Text style={styles.empty}>This agent does not coordinate a stream.</Text>
-      </View>
-    );
-  }
-  const toggle = (group: Group) =>
-    setCollapsed((current) => {
-      const next = new Set(current);
-      if (!next.delete(group)) next.add(group);
-      return next;
-    });
-  return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
-      <View style={styles.tabs} accessibilityRole="tablist">
-        {(["threads", "context"] as const).map((name) => (
-          <Press
-            key={name}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === name }}
-            style={[styles.tab, tab === name && styles.tabActive]}
-            onPress={() => setTab(name)}
-          >
-            <Text style={[styles.tabText, tab === name && styles.tabTextActive]}>
-              {name === "threads" ? "Threads" : "Context"}
+      <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
+        <View style={styles.tabs} accessibilityRole="tablist">
+          {(["threads", "context"] as const).map((name) => (
+            <Press
+              key={name}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: tab === name }}
+              style={[styles.tab, tab === name && styles.tabActive]}
+              onPress={() => setTab(name)}
+            >
+              <Text style={[styles.tabText, tab === name && styles.tabTextActive]}>
+                {name === "threads" ? "Threads" : "Context"}
+              </Text>
+            </Press>
+          ))}
+        </View>
+        {tab === "context" ? (
+          files.data ? (
+            <ContextTab
+              folder={files.data.folder}
+              context={files.data.context}
+              artifacts={files.data.artifacts}
+              theme={theme}
+              workspaceId={workspaceId}
+            />
+          ) : (
+            <Text style={styles.empty}>
+              {files.error ? `Could not read the stream folder: ${files.error.message}` : "Loading…"}
             </Text>
-          </Press>
-        ))}
-      </View>
-      {tab === "context" ? (
-        files.data ? (
-          <ContextTab
-            folder={files.data.folder}
-            context={files.data.context}
-            artifacts={files.data.artifacts}
-            theme={theme}
-            workspaceId={workspaceId}
-          />
-        ) : (
-          <Text style={styles.empty}>
-            {files.error ? `Could not read the stream folder: ${files.error.message}` : "Loading…"}
-          </Text>
-        )
-      ) : null}
-      {tab === "threads" ? (
-        <>
-          {files.data ? <ArtifactsRow files={files.data.artifacts} theme={theme} workspaceId={workspaceId} /> : null}
-          <Text style={styles.heading}>
-            {coordinator.labels[STREAM_LABEL]} · {total} {total === 1 ? "thread" : "threads"}
-          </Text>
-          {total === 0 ? (
-            <Text style={styles.empty}>No threads yet. Send work in the chat and threads appear here.</Text>
-          ) : null}
-          {ordered.map(({ group, items }) => {
-            const open = !collapsed.has(group);
-            return (
-              <View key={group}>
-                <Press
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: open }}
-                  accessibilityLabel={`${GROUP_TITLES[group]}, ${items.length}`}
-                  style={styles.groupHeader}
-                  onPress={() => toggle(group)}
-                >
-                  <View style={styles.groupRow}>
-                    <Text style={styles.groupTitle}>
-                      {GROUP_TITLES[group]} · {items.length}
-                    </Text>
-                    <Chevron open={open} color={theme.colors.foregroundMuted} />
-                  </View>
-                </Press>
-                {open
-                  ? items.map((reference) => (
-                      <ThreadRow
-                        key={reference.key}
-                        reference={reference}
-                        group={group}
-                        pullRequests={pullRequests}
-                        theme={theme}
-                        styles={styles}
-                        onOpen={openThread}
-                      />
-                    ))
-                  : null}
-              </View>
-            );
-          })}
-        </>
-      ) : null}
-    </ScrollView>
-  );
+          )
+        ) : null}
+        {tab === "threads" ? (
+          <>
+            {files.data ? <ArtifactsRow files={files.data.artifacts} theme={theme} workspaceId={workspaceId} /> : null}
+            <Text style={styles.heading}>
+              {coordinator.labels[STREAM_LABEL]} · {total} {total === 1 ? "thread" : "threads"}
+            </Text>
+            {total === 0 ? (
+              <Text style={styles.empty}>No threads yet. Send work in the chat and threads appear here.</Text>
+            ) : null}
+            {ordered.map(({ group, items }) => {
+              const open = !collapsed.has(group);
+              return (
+                <View key={group}>
+                  <Press
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: open }}
+                    accessibilityLabel={`${GROUP_TITLES[group]}, ${items.length}`}
+                    style={styles.groupHeader}
+                    onPress={() => toggle(group)}
+                  >
+                    <View style={styles.groupRow}>
+                      <Text style={styles.groupTitle}>
+                        {GROUP_TITLES[group]} · {items.length}
+                      </Text>
+                      <Chevron open={open} color={theme.colors.foregroundMuted} />
+                    </View>
+                  </Press>
+                  {open
+                    ? items.map((reference) => (
+                        <ThreadRow
+                          key={reference.key}
+                          reference={reference}
+                          group={group}
+                          pullRequests={pullRequests}
+                          theme={theme}
+                          styles={styles}
+                          onOpen={openRow}
+                        />
+                      ))
+                    : null}
+                </View>
+              );
+            })}
+          </>
+        ) : null}
+      </ScrollView>
+    );
+  };
 }

@@ -1,7 +1,16 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GROUPS, STALE_AFTER_MS, groupOf, type PullRequestLike, type ThreadState } from "../shared/status";
+import {
+  GROUPS,
+  STALE_AFTER_MS,
+  groupOf,
+  isWaiting,
+  nextWaiting,
+  stateLine,
+  type PullRequestLike,
+  type ThreadState,
+} from "../shared/status";
 
 const now = Date.parse("2026-12-07T12:00:00Z");
 const thread = (over: Partial<ThreadState> = {}): ThreadState => ({
@@ -59,4 +68,36 @@ test("a thread quiet for a week resolves on its own, an open pull request still 
   assert.equal(groupOf(thread({ lastActivityAt: old }), pr(), now), "ready");
   const recent = new Date(now - STALE_AFTER_MS + 60_000).toISOString();
   assert.equal(groupOf(thread({ lastActivityAt: recent }), null, now), "idle");
+});
+
+test("a thread marked resolved stays resolved, even while it waits or works", () => {
+  assert.equal(groupOf(thread(), pr(), now, "resolved"), "resolved");
+  assert.equal(groupOf(thread({ status: "error" }), null, now, "resolved"), "resolved");
+});
+
+test("a reopened thread leaves Resolved even after a merge or a quiet week", () => {
+  const stale = thread({ lastActivityAt: new Date(now - STALE_AFTER_MS - 1).toISOString() });
+  assert.equal(groupOf(stale, null, now, "open"), "idle");
+  assert.equal(groupOf(thread(), pr({ isMerged: true, state: "MERGED" }), now, "open"), "idle");
+  assert.equal(groupOf(thread({ status: "running" }), pr({ isMerged: true, state: "MERGED" }), now, "open"), "working");
+});
+
+test("the next waiting thread is the one after the current, wrapping around", () => {
+  assert.equal(nextWaiting(["a", "b", "c"], "b"), "c");
+  assert.equal(nextWaiting(["a", "b", "c"], "c"), "a");
+  assert.equal(nextWaiting(["a", "b", "c"], "x"), "a");
+  assert.equal(nextWaiting(["a"], "a"), null);
+  assert.equal(nextWaiting([], "a"), null);
+});
+
+test("a thread waits on you while it fails or asks for permission", () => {
+  assert.equal(isWaiting(thread({ attentionReason: "permission", status: "running" })), true);
+  assert.equal(isWaiting(thread({ status: "error" })), true);
+  assert.equal(isWaiting(thread({ attentionReason: "finished" })), false);
+});
+
+test("a thread's state line reads its group and age", () => {
+  assert.equal(stateLine("working", 0), "Working · 0m");
+  assert.equal(stateLine("waiting", 90 * 60_000), "Waiting on you · 2h");
+  assert.equal(stateLine("idle", 3 * 24 * 60 * 60_000), "Idle · 3d");
 });

@@ -85,3 +85,25 @@ export const streamUpdateRpc = defineRpc({
   }),
   output: z.object({ ok: z.literal(true) }),
 });
+
+const streamThread = z.object({
+  id: z.string(),
+  title: z.string().nullable(),
+  workspaceId: z.string(),
+  stream: z.string(),
+  coordinatorId: z.string(),
+  coordinatorWorkspaceId: z.string(),
+  group: z.enum(["ready", "waiting", "working", "landing", "idle", "resolved"]),
+  lastActivityAt: z.string(),
+});
+export type StreamThread = z.output<typeof streamThread>;
+
+/** Every stream's threads with their group, newest activity first, and the pull request of each thread workspace. */
+export const streamThreadsRpc = defineRpc({
+  name: "streams.threads",
+  input: z.object({}),
+  output: z.object({
+    threads: z.array(streamThread),
+    pullRequests: z.record(z.string(), z.object({ number: z.number().optional(), url: z.string() }).nullable()),
+  }),
+});

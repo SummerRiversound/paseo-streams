@@ -3,12 +3,14 @@ import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { Text, View } from "react-native";
 import { PulseDot } from "./client/motion";
 import { makeHeaderButtons } from "./client/header";
+import { streamPane } from "./client/navigate";
 import { StreamSettingsScreen } from "./client/settings-screen";
+import { makeThreadChrome } from "./client/thread-chrome";
 import { addThreadLines } from "./client/thread-line";
 import { makeStreamsSidebarView } from "./client/sidebar-view";
 import { useWaitingCount } from "./client/stream-threads";
 import { makeStreamsScreen } from "./client/streams-screen";
-import { ThreadsPanel } from "./client/threads";
+import { makeThreadsPanel } from "./client/threads";
 
 function StreamsItem({ currentScreen, openScreen, theme }: PluginSidebarItemProps) {
   const waiting = useWaitingCount();
@@ -44,23 +46,20 @@ export default function contribute(client: PluginClientContext) {
     Component: makeStreamsSidebarView(client),
   });
   addThreadLines(client);
-  client.addAgentPanel({ id: "threads", title: "Threads", icon: "ListTree", Component: ThreadsPanel });
+  const disposeThreadChrome = makeThreadChrome(client);
+  client.addAgentPanel({ id: "threads", title: "Threads", icon: "ListTree", Component: makeThreadsPanel(client) });
   client.addCommandCenterItem({
     id: "open-threads",
     title: "Open stream threads",
     icon: "ListTree",
     context: "agent",
     onSelect({ workspaceLayout, agent }) {
-      const chat = workspaceLayout.open({ panelId: "paseo/agent", params: { agentId: agent.id } });
-      workspaceLayout.open(
-        { panelId: "threads", params: { agentId: agent.id } },
-        // paneId is null on phones, where the panel opens over the chat.
-        { placement: chat.paneId ? { type: "split", paneId: chat.paneId, side: "right", size: 0.4 } : undefined },
-      );
+      streamPane(workspaceLayout, agent.id);
     },
   });
   return () => {
     clearInterval(timer);
     headers.dispose();
+    disposeThreadChrome();
   };
 }

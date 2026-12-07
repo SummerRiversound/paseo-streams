@@ -2,7 +2,7 @@ import { type AgentRef, useAgents, useRpc } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useQuery } from "@tanstack/react-query";
 import { threadStateRpc } from "../shared/rpc";
-import { GROUPS, type Group, type PullRequestLike, groupOf } from "../shared/status";
+import { GROUPS, type Group, type PullRequestLike, groupOf, resolutionOf } from "../shared/status";
 import { type AgentLike, ROLE_LABEL, STREAM_LABEL, isThreadOf } from "../shared/streams";
 
 export interface DaemonState {
@@ -42,6 +42,7 @@ export function useStreamThreads(coordinator: AgentLike | null) {
         state.awaitingPermission[agent.id] ? { ...agent, attentionReason: "permission" } : agent,
         state.pullRequests[agent.workspaceId] ?? null,
         Date.now(),
+        resolutionOf(agent.metadata),
       ),
   });
   const ordered: { group: Group; items: readonly AgentRef[] }[] = [...groups]
