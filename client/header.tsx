@@ -39,7 +39,11 @@ function threadsIcon(coordinatorId: string) {
   };
 }
 
-/** Opens the Threads panel to the right of the coordinator chat, or closes it when it is open. */
+/**
+ * Opens the Threads panel beside the coordinator chat, or closes it. Closing also closes the thread chats
+ * opened beside it, so the side pane goes away as Claude Projects' Overview pane does (tab by tab, since
+ * closing a pane asks for confirmation); opening reuses a side pane that is still there.
+ */
 export function toggleThreads(
   client: PluginClientContext,
   stream: Required<Pick<StreamRecord, "workspaceId" | "coordinatorId">>,
@@ -47,16 +51,22 @@ export function toggleThreads(
   const layout = client.workspaceLayout(stream.workspaceId);
   const state = layout.get();
   const open = state.tabs.find((tab) => tab.panelId === THREADS_PANEL);
+  const chatPane =
+    state.tabs.find((tab) => tab.panelId === "paseo/agent" && tab.params.agentId === stream.coordinatorId)?.paneId ??
+    state.focusedPaneId;
   if (open) {
-    layout.close(open.id);
+    const beside = open.paneId && open.paneId !== chatPane ? state.panes.find((pane) => pane.id === open.paneId) : null;
+    for (const tabId of beside?.tabIds ?? [open.id]) {
+      const tab = state.tabs.find((candidate) => candidate.id === tabId);
+      if (tab && (tab.panelId === THREADS_PANEL || tab.panelId === "paseo/agent")) layout.close(tabId);
+    }
     return;
   }
-  const chat = state.tabs.find((tab) => tab.panelId === "paseo/agent" && tab.params.agentId === stream.coordinatorId);
-  const pane = chat?.paneId ?? state.focusedPaneId;
-  layout.open(
-    { panelId: "threads", params: { agentId: stream.coordinatorId } },
-    pane ? { placement: { type: "split", paneId: pane, side: "right", size: 0.4 } } : undefined,
-  );
+  const side = state.panes.find((pane) => pane.kind === "main" && pane.id !== chatPane);
+  const target = { panelId: "threads", params: { agentId: stream.coordinatorId } };
+  if (side) layout.open(target, { placement: { type: "pane", paneId: side.id } });
+  else if (chatPane) layout.open(target, { placement: { type: "split", paneId: chatPane, side: "right", size: 0.4 } });
+  else layout.open(target);
 }
 
 function menuButton(client: PluginClientContext, stream: StreamRecord, all: StreamRecord[]): PluginButton {
