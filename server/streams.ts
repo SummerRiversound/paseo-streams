@@ -2,7 +2,7 @@ import type { RpcInput } from "@getpaseo/plugin";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { join } from "node:path";
 import type { StreamRecord, streamArchiveRpc, streamCreateRpc } from "../shared/rpc";
-import { ROLE_LABEL, STREAM_LABEL } from "../shared/streams";
+import { ROLE_LABEL, STREAM_LABEL, streamTitle } from "../shared/streams";
 import { STREAMS_ROOT, archiveStreamFolder, createStreamFolder, listStreams, removeStreamFolder, writeRecord } from "./folders";
 
 export async function listStreamRecords(): Promise<{ streams: StreamRecord[] }> {
@@ -16,8 +16,10 @@ export async function createStream(
 ): Promise<StreamRecord> {
   const record = createStreamFolder(STREAMS_ROOT, {
     name: input.name.trim(),
+    title: input.title,
     goal: input.goal.trim(),
     repos: input.repos.map((repo) => repo.trim()).filter(Boolean),
+    context: input.context,
   });
   try {
     const models = (await paseo.providers.listModels("claude")).models ?? [];
@@ -26,7 +28,7 @@ export async function createStream(
     const coordinator = await paseo.agents.create({
       config: { provider: `claude/${model.id}`, modeId: "auto" },
       cwd: join(STREAMS_ROOT, record.name),
-      title: `${record.name} · coordinator`,
+      title: `${streamTitle(record)} · coordinator`,
       // Like a Claude project, a stream's agents stay out of Paseo's lists, tabs and notifications;
       // threads inherit it, Streams shows them and server/notify.ts sends their notifications.
       background: true,
@@ -34,6 +36,8 @@ export async function createStream(
     });
     const workspaceId = coordinator.workspaceId ?? (await coordinator.refresh())?.agent.workspaceId;
     if (!workspaceId) throw new Error("The coordinator agent has no workspace.");
+    // Paseo titles a workspace after its folder; the header should read the stream's own title.
+    await paseo.workspaces.ref(workspaceId).setTitle(streamTitle(record));
     const created: StreamRecord = { ...record, workspaceId, coordinatorId: coordinator.id };
     writeRecord(STREAMS_ROOT, created);
     return created;

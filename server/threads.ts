@@ -2,7 +2,7 @@ import type { RpcOutput } from "@getpaseo/plugin";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import type { StreamThread, streamThreadsRpc } from "../shared/rpc";
 import { type PullRequestLike, groupOf, resolutionOf } from "../shared/status";
-import { STREAM_LABEL, isCoordinator } from "../shared/streams";
+import { STREAM_LABEL, isCoordinator, streamTitle } from "../shared/streams";
 import { STREAMS_ROOT, listStreams } from "./folders";
 
 type Output = RpcOutput<typeof streamThreadsRpc>;
@@ -39,6 +39,7 @@ export async function streamThreads(_input: unknown, { paseo }: PluginHandlerCon
         title: agent.title ?? null,
         workspaceId: agent.workspaceId,
         stream: stream.name,
+        streamTitle: streamTitle(stream),
         coordinatorId,
         coordinatorWorkspaceId,
         group: groupOf(

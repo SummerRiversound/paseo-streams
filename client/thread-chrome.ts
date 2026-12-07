@@ -111,9 +111,9 @@ function headerButtons(client: PluginClientContext, data: Data, thread: StreamTh
   const back = () => goToStream(client, thread.stream);
   return {
     "thread-back": {
-      title: messages.message("chrome.back", { stream: thread.stream }),
+      title: messages.message("chrome.back", { stream: thread.streamTitle }),
       icon: "ArrowLeft",
-      label: thread.stream,
+      label: thread.streamTitle,
       behavior: { kind: "action", onPress: back },
     },
     "thread-state": {

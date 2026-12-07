@@ -1,7 +1,20 @@
 /// <reference types="node" />
-import { mkdirSync, openSync, readFileSync, readSync, closeSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
-import { extname, isAbsolute, join } from "node:path";
+import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import { type StreamFile, type StreamRecord, streamRecord } from "../shared/rpc";
 import { ARTIFACTS_DIR, CONTEXT_DIR, INSTRUCTIONS_LIMIT, type StreamFiles, isStreamName } from "../shared/streams";
 
@@ -68,10 +81,11 @@ function checkRepos(repos: readonly string[]): void {
 
 export function createStreamFolder(
   root: string,
-  input: { name: string; goal: string; repos: string[] },
+  input: { name: string; title?: string; goal: string; repos: string[]; context?: string[] },
 ): StreamRecord {
   if (!isStreamName(input.name)) throw new Error(`Stream name "${input.name}" must be letters, digits, ".", "_" or "-".`);
   checkRepos(input.repos);
+  checkRepos(input.context ?? []);
   mkdirSync(root, { recursive: true });
   try {
     mkdirSync(join(root, input.name));
@@ -81,9 +95,39 @@ export function createStreamFolder(
   }
   mkdirSync(join(root, input.name, ARTIFACTS_DIR));
   mkdirSync(join(root, input.name, CONTEXT_DIR));
-  const record: StreamRecord = { ...input, createdAt: new Date().toISOString() };
+  // Context paths are linked, not copied, so the stream reads the files as they change.
+  for (const path of input.context ?? []) {
+    const base = basename(path);
+    let link = join(root, input.name, CONTEXT_DIR, base);
+    for (let n = 2; existsSync(link); n++) link = join(root, input.name, CONTEXT_DIR, `${base}-${n}`);
+    symlinkSync(path, link);
+  }
+  const { context: _context, ...fields } = input;
+  const record: StreamRecord = { ...fields, title: fields.title?.trim() || undefined, createdAt: new Date().toISOString() };
   writeRecord(root, record);
   return record;
+}
+
+const MAX_SUGGESTIONS = 20;
+
+/** Directories that complete a typed path; "~" is the home folder, dot folders only after a typed dot. */
+export function suggestFolders(prefix: string): string[] {
+  const expanded = prefix.startsWith("~") ? join(homedir(), prefix.slice(1)) : prefix;
+  if (!isAbsolute(expanded)) return [];
+  const dir = expanded.endsWith("/") ? expanded : dirname(expanded);
+  const start = expanded.endsWith("/") ? "" : basename(expanded).toLowerCase();
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return [];
+  }
+  return names
+    .filter((name) => name.toLowerCase().startsWith(start) && (start.startsWith(".") || !name.startsWith(".")))
+    .map((name) => join(dir, name))
+    .filter((path) => statSync(path, { throwIfNoEntry: false })?.isDirectory())
+    .sort()
+    .slice(0, MAX_SUGGESTIONS);
 }
 
 export function writeRecord(root: string, record: StreamRecord): void {

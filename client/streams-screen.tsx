@@ -7,16 +7,17 @@ import {
   useTranslation,
 } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Icon, Modal, TextInput } from "@getpaseo/plugin/client/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Icon } from "@getpaseo/plugin/client/ui";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { type StreamRecord, streamCreateRpc, streamsListRpc } from "../shared/rpc";
-import { isThreadOf } from "../shared/streams";
+import { type StreamRecord, streamsListRpc } from "../shared/rpc";
+import { isThreadOf, streamTitle } from "../shared/streams";
 import { agoParts } from "../shared/status";
 import { ringColor, useStreamThreads } from "./stream-threads";
 import { openThread, showStream } from "./navigate";
 import { Press } from "./motion";
+import { NewStreamDialog } from "./new-stream-dialog";
 import { messages } from "./i18n";
 
 type Styles = ReturnType<typeof makeStyles>;
@@ -61,24 +62,8 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
       backgroundColor: theme.colors.accent,
     },
     buttonText: { color: theme.colors.accentForeground, fontSize: 14, fontWeight: "600" as const },
-    secondary: { backgroundColor: theme.colors.surface2 },
-    secondaryText: { color: theme.colors.foreground },
-    label: { color: theme.colors.foreground, fontSize: 14, fontWeight: "600" as const },
-    hint: { color: theme.colors.foregroundMuted, fontSize: 12 },
     error: { color: theme.colors.statusDanger, fontSize: 13 },
     muted: { color: theme.colors.foregroundMuted, fontSize: 14 },
-    actions: { flexDirection: "row" as const, justifyContent: "flex-end" as const, gap: 8 },
-    input: {
-      minHeight: 40,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface1,
-      color: theme.colors.foreground,
-      fontSize: 14,
-    },
   };
 }
 
@@ -104,7 +89,7 @@ function StreamCard(props: { stream: StreamRecord; styles: Styles; theme: Plugin
   return (
     <Press
       accessibilityRole="button"
-      accessibilityLabel={t("screen.openStream", { name: stream.name })}
+      accessibilityLabel={t("screen.openStream", { name: streamTitle(stream) })}
       accessibilityState={{ disabled: !openable }}
       disabled={!openable}
       style={styles.card}
@@ -112,7 +97,7 @@ function StreamCard(props: { stream: StreamRecord; styles: Styles; theme: Plugin
       onPress={() => onOpen(stream)}
     >
       <Text style={styles.name} numberOfLines={1}>
-        {stream.name}
+        {streamTitle(stream)}
       </Text>
       {!openable ? <Text style={styles.goal}>{t("screen.noCoordinator")}</Text> : null}
       {openable && ordered.length === 0 ? <Text style={styles.goal}>{t("screen.noThreads")}</Text> : null}
@@ -126,102 +111,6 @@ function StreamCard(props: { stream: StreamRecord; styles: Styles; theme: Plugin
       ))}
       {age ? <Text style={styles.meta}>{t("screen.lastActivity", { age: t(`age.${age.unit}`, { n: age.n }) })}</Text> : null}
     </Press>
-  );
-}
-
-function NewStreamDialog(props: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  styles: Styles;
-  theme: PluginTheme;
-  onCreated: OpenStream;
-  onStreamsChanged: () => void;
-}) {
-  const { open, onOpenChange, styles, theme, onCreated, onStreamsChanged } = props;
-  const { t } = useTranslation(messages);
-  // The example text is muted so it does not read as a value next to typed text (styles.input sets that colour).
-  const placeholderTextColor = theme.colors.foregroundMuted;
-  const [name, setName] = useState("");
-  const [goal, setGoal] = useState("");
-  const [repos, setRepos] = useState("");
-  const create = useRpc(streamCreateRpc);
-  const queryClient = useQueryClient();
-  const mutation = useMutation({
-    mutationFn: () =>
-      create({
-        name,
-        goal,
-        repos: repos
-          .split("\n")
-          .map((line) => line.trim())
-          .filter(Boolean),
-      }),
-    onSuccess: async (stream) => {
-      await queryClient.invalidateQueries({ queryKey: ["streams", "list"] });
-      onOpenChange(false);
-      setName("");
-      setGoal("");
-      setRepos("");
-      onStreamsChanged();
-      onCreated(stream);
-    },
-  });
-  return (
-    <Modal title={t("newStream")} open={open} onOpenChange={onOpenChange}>
-      <Modal.Content>
-        <Text style={styles.label}>{t("screen.name")}</Text>
-        <TextInput
-          value={name}
-          onChangeText={setName}
-          placeholder="storefront"
-          placeholderTextColor={placeholderTextColor}
-          autoCapitalize="none"
-          style={styles.input}
-          accessibilityLabel={t("screen.name")}
-        />
-        <Text style={styles.hint}>{t("screen.nameHint", { name: name || "<name>" })}</Text>
-        <Text style={styles.label}>{t("screen.goal")}</Text>
-        <TextInput
-          value={goal}
-          onChangeText={setGoal}
-          placeholder={t("screen.goalPlaceholder")}
-          placeholderTextColor={placeholderTextColor}
-          style={styles.input}
-          accessibilityLabel={t("screen.goalLabel")}
-        />
-        <Text style={styles.label}>{t("screen.repos")}</Text>
-        <TextInput
-          value={repos}
-          onChangeText={setRepos}
-          placeholder={"/Users/you/code/shop\n/Users/you/code/api"}
-          placeholderTextColor={placeholderTextColor}
-          multiline
-          autoCapitalize="none"
-          style={[styles.input, { minHeight: 72, textAlignVertical: "top" }]}
-          accessibilityLabel={t("screen.reposLabel")}
-        />
-        <Text style={styles.hint}>{t("screen.reposHint")}</Text>
-        {mutation.error ? <Text style={styles.error}>{mutation.error.message}</Text> : null}
-        <View style={styles.actions}>
-          <Press
-            accessibilityRole="button"
-            style={[styles.button, styles.secondary]}
-            onPress={() => onOpenChange(false)}
-          >
-            <Text style={[styles.buttonText, styles.secondaryText]}>{t("cancel")}</Text>
-          </Press>
-          <Press
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !name.trim() || mutation.isPending }}
-            disabled={!name.trim() || mutation.isPending}
-            style={[styles.button, (!name.trim() || mutation.isPending) && { opacity: 0.5 }]}
-            onPress={() => mutation.mutate()}
-          >
-            <Text style={styles.buttonText}>{mutation.isPending ? t("screen.creating") : t("screen.create")}</Text>
-          </Press>
-        </View>
-      </Modal.Content>
-    </Modal>
   );
 }
 
@@ -287,7 +176,6 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
         <NewStreamDialog
           open={dialogOpen}
           onOpenChange={setDialogOpen}
-          styles={styles}
           theme={theme}
           onCreated={openStream}
           onStreamsChanged={onStreamsChanged}

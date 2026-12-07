@@ -16,7 +16,7 @@ import { useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { type StreamRecord, streamsListRpc } from "../shared/rpc";
 import type { Group } from "../shared/status";
-import { STREAM_LABEL } from "../shared/streams";
+import { STREAM_LABEL, streamTitle } from "../shared/streams";
 import { ringColor, useStreamThreads } from "./stream-threads";
 import { Chevron, Press, PulseDot } from "./motion";
 import { openThread } from "./navigate";
@@ -126,13 +126,13 @@ function StreamItem(props: {
         hoverStyle={styles.hover}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={waiting ? t("sidebar.streamWaiting", { name: stream.name, count: waiting }) : t("sidebar.stream", { name: stream.name })}
+        accessibilityLabel={waiting ? t("sidebar.streamWaiting", { name: streamTitle(stream), count: waiting }) : t("sidebar.stream", { name: streamTitle(stream) })}
         style={styles.row}
         onPress={() => setOpen((value) => !value)}
       >
         <Chevron open={open} color={theme.colors.foregroundMuted} size={12} />
         <Text style={styles.label} numberOfLines={1}>
-          {stream.name}
+          {streamTitle(stream)}
         </Text>
         {waiting ? <WaitingBadge count={waiting} theme={theme} styles={styles} /> : null}
       </Press>
@@ -141,7 +141,7 @@ function StreamItem(props: {
           <Press
             hoverStyle={styles.hover}
             accessibilityRole="button"
-            accessibilityLabel={t("sidebar.openCoordinator", { name: stream.name })}
+            accessibilityLabel={t("sidebar.openCoordinator", { name: streamTitle(stream) })}
             style={[styles.row, { paddingLeft: 32 }, activeKey === coordinator.ref.key && styles.selected]}
             onPress={() => navigation.openAgent(coordinator.ref)}
           >

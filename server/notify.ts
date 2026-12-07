@@ -1,6 +1,7 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { type NotifyEvent, streamNotification } from "../shared/notify";
-import { isCoordinator } from "../shared/streams";
+import { isCoordinator, streamTitle } from "../shared/streams";
+import { STREAMS_ROOT, listStreams } from "./folders";
 
 type Paseo = Parameters<Parameters<PluginServerContext["addHook"]>[1]>[1]["paseo"];
 
@@ -22,6 +23,9 @@ async function send(
 ) {
   const notification = streamNotification(agent, event);
   if (!notification) return;
+  // The label holds the folder name; people know the stream by its title.
+  const record = listStreams(STREAMS_ROOT).find((stream) => stream.name === notification.title);
+  if (record) notification.title = streamTitle(record);
   // An agent target is suppressed while the user is already looking at that agent.
   await server.notifications.send({ ...notification, key, open: { type: "agent", agentId: agent.id } });
 }
