@@ -1,15 +1,10 @@
-import {
-  type AgentRef,
-  type PluginAgentPanelProps,
-  useAgent,
-  useAgents,
-  useRpc,
-} from "@getpaseo/plugin/client";
+import { type AgentRef, type PluginAgentPanelProps, useAgent, useAgents, useRpc } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { threadStateRpc } from "../shared/rpc";
+import { ArtifactsRow, ContextTab, useStreamFiles } from "./files";
 import { GROUPS, GROUP_TITLES, type Group, type PullRequestLike, groupOf } from "../shared/status";
 import { STREAM_LABEL, isCoordinator, isThreadOf } from "../shared/streams";
 
@@ -24,7 +19,7 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
   return {
     screen: { flex: 1, backgroundColor: theme.colors.surface0 },
     body: { padding: compact ? 12 : 16, paddingBottom: 32 },
-    heading: { color: theme.colors.foregroundMuted, fontSize: 13, marginBottom: 4 },
+    heading: { color: theme.colors.foregroundMuted, fontSize: 13, marginTop: 12, marginBottom: 4 },
     groupHeader: { paddingVertical: 10, minHeight: 44, justifyContent: "center" as const, marginTop: 8 },
     groupTitle: { color: theme.colors.foregroundMuted, fontSize: 14 },
     row: { flexDirection: "row" as const, gap: 10, paddingVertical: 8, minHeight: 44 },
@@ -35,6 +30,11 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     pr: { color: theme.colors.statusSuccess, fontSize: 13, marginTop: 6 },
     age: { color: theme.colors.foregroundMuted, fontSize: 13 },
     empty: { color: theme.colors.foregroundMuted, fontSize: 13, marginTop: 8 },
+    tabs: { flexDirection: "row" as const, gap: 18, marginBottom: 8 },
+    tab: { minHeight: 36, justifyContent: "center" as const, borderBottomWidth: 2, borderBottomColor: "transparent" },
+    tabActive: { borderBottomColor: theme.colors.foreground },
+    tabText: { color: theme.colors.foregroundMuted, fontSize: 14 },
+    tabTextActive: { color: theme.colors.foreground },
   };
 }
 
@@ -134,9 +134,10 @@ function ThreadRow(props: {
   );
 }
 
-export function ThreadsPanel({ theme, layout, params, navigation }: PluginAgentPanelProps) {
+export function ThreadsPanel({ theme, layout, params, navigation, workspaceId }: PluginAgentPanelProps) {
   const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
   const [collapsed, setCollapsed] = useState<ReadonlySet<Group>>(() => new Set(["resolved"]));
+  const [tab, setTab] = useState<"threads" | "context">("threads");
   const coordinator = useAgent(params.agentId, (agent) => ({
     id: agent.id,
     parentAgentId: agent.parentAgentId,
@@ -161,6 +162,7 @@ export function ThreadsPanel({ theme, layout, params, navigation }: PluginAgentP
   });
   const ordered = [...groups].sort((a, b) => GROUPS.indexOf(a.key as Group) - GROUPS.indexOf(b.key as Group));
   const total = groups.reduce((sum, group) => sum + group.items.length, 0);
+  const files = useStreamFiles(coordinator?.labels[STREAM_LABEL]);
 
   if (!coordinator) return <View style={styles.screen} />;
   if (!isCoordinator(coordinator.labels)) {
@@ -178,42 +180,79 @@ export function ThreadsPanel({ theme, layout, params, navigation }: PluginAgentP
     });
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
-      <Text style={styles.heading}>
-        {coordinator.labels[STREAM_LABEL]} · {total} {total === 1 ? "thread" : "threads"}
-      </Text>
-      {total === 0 ? <Text style={styles.empty}>No threads yet. Send work in the chat and threads appear here.</Text> : null}
-      {ordered.map(({ key, items }) => {
-        const group = key as Group;
-        const open = !collapsed.has(group);
-        return (
-          <View key={group}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: open }}
-              accessibilityLabel={`${GROUP_TITLES[group]}, ${items.length}`}
-              style={styles.groupHeader}
-              onPress={() => toggle(group)}
-            >
-              <Text style={styles.groupTitle}>
-                {GROUP_TITLES[group]} · {items.length} {open ? "⌄" : "›"}
-              </Text>
-            </Pressable>
-            {open
-              ? items.map((reference) => (
-                  <ThreadRow
-                    key={reference.key}
-                    reference={reference}
-                    group={group}
-                    pullRequests={pullRequests}
-                    theme={theme}
-                    styles={styles}
-                    onOpen={(agentId) => navigation?.openAgent({ agentId })}
-                  />
-                ))
-              : null}
-          </View>
-        );
-      })}
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {(["threads", "context"] as const).map((name) => (
+          <Pressable
+            key={name}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === name }}
+            style={[styles.tab, tab === name && styles.tabActive]}
+            onPress={() => setTab(name)}
+          >
+            <Text style={[styles.tabText, tab === name && styles.tabTextActive]}>
+              {name === "threads" ? "Threads" : "Context"}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {tab === "context" ? (
+        files.data ? (
+          <ContextTab
+            folder={files.data.folder}
+            context={files.data.context}
+            artifacts={files.data.artifacts}
+            theme={theme}
+            workspaceId={workspaceId}
+          />
+        ) : (
+          <Text style={styles.empty}>
+            {files.error ? `Could not read the stream folder: ${files.error.message}` : "Loading…"}
+          </Text>
+        )
+      ) : null}
+      {tab === "threads" ? (
+        <>
+          {files.data ? <ArtifactsRow files={files.data.artifacts} theme={theme} workspaceId={workspaceId} /> : null}
+          <Text style={styles.heading}>
+            {coordinator.labels[STREAM_LABEL]} · {total} {total === 1 ? "thread" : "threads"}
+          </Text>
+          {total === 0 ? (
+            <Text style={styles.empty}>No threads yet. Send work in the chat and threads appear here.</Text>
+          ) : null}
+          {ordered.map(({ key, items }) => {
+            const group = key as Group;
+            const open = !collapsed.has(group);
+            return (
+              <View key={group}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: open }}
+                  accessibilityLabel={`${GROUP_TITLES[group]}, ${items.length}`}
+                  style={styles.groupHeader}
+                  onPress={() => toggle(group)}
+                >
+                  <Text style={styles.groupTitle}>
+                    {GROUP_TITLES[group]} · {items.length} {open ? "⌄" : "›"}
+                  </Text>
+                </Pressable>
+                {open
+                  ? items.map((reference) => (
+                      <ThreadRow
+                        key={reference.key}
+                        reference={reference}
+                        group={group}
+                        pullRequests={pullRequests}
+                        theme={theme}
+                        styles={styles}
+                        onOpen={(agentId) => navigation?.openAgent({ agentId })}
+                      />
+                    ))
+                  : null}
+              </View>
+            );
+          })}
+        </>
+      ) : null}
     </ScrollView>
   );
 }

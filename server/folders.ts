@@ -1,9 +1,9 @@
 /// <reference types="node" />
-import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, openSync, readFileSync, readSync, closeSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
-import { type StreamRecord, streamRecord } from "../shared/rpc";
-import { type StreamFiles, isStreamName } from "../shared/streams";
+import { extname, isAbsolute, join } from "node:path";
+import { type StreamFile, type StreamRecord, streamRecord } from "../shared/rpc";
+import { ARTIFACTS_DIR, CONTEXT_DIR, type StreamFiles, isStreamName } from "../shared/streams";
 
 // shortcut: every stream lives in ~/Streams/<name>; add a root setting when someone needs another place.
 export const STREAMS_ROOT = join(homedir(), "Streams");
@@ -39,6 +39,7 @@ export function readStream(root: string, name: string): StreamFiles | null {
     instructions: readText(join(root, name, "INSTRUCTIONS.md")),
     memory: readText(memoryPath),
     memoryPath,
+    folder: join(root, name),
   };
 }
 
@@ -73,6 +74,8 @@ export function createStreamFolder(
     if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new Error(`Stream "${input.name}" already exists.`);
     throw error;
   }
+  mkdirSync(join(root, input.name, ARTIFACTS_DIR));
+  mkdirSync(join(root, input.name, CONTEXT_DIR));
   const record: StreamRecord = { ...input, createdAt: new Date().toISOString() };
   writeRecord(root, record);
   return record;
@@ -86,4 +89,54 @@ export function writeRecord(root: string, record: StreamRecord): void {
 export function removeStreamFolder(root: string, name: string): void {
   if (!isStreamName(name)) throw new Error(`Stream name "${name}" is not a plain name.`);
   rmSync(join(root, name), { recursive: true, force: true });
+}
+
+const PREVIEW_CHARS = 400;
+const TEXT_EXTENSIONS = new Set([".md", ".markdown", ".txt", ".json", ".csv", ".yaml", ".yml"]);
+const MAX_LISTED = 100;
+
+function preview(path: string): string | null {
+  if (!TEXT_EXTENSIONS.has(extname(path).toLowerCase())) return null;
+  const buffer = Buffer.alloc(PREVIEW_CHARS * 4);
+  const fd = openSync(path, "r");
+  try {
+    const bytes = readSync(fd, buffer, 0, buffer.length, 0);
+    return buffer.subarray(0, bytes).toString("utf8").replace(/\uFFFD+$/, "").slice(0, PREVIEW_CHARS);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function listDir(dir: string, withPreview: boolean): StreamFile[] {
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((name) => !name.startsWith("."));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  return names
+    .map((name) => {
+      const path = join(dir, name);
+      const stat = statSync(path);
+      return {
+        name,
+        path,
+        isDirectory: stat.isDirectory(),
+        modifiedAt: stat.mtime.toISOString(),
+        preview: withPreview && stat.isFile() ? preview(path) : null,
+      };
+    });
+}
+
+/** Artifacts newest first (with a text preview); context in name order. */
+export function listStreamFiles(root: string, name: string): { artifacts: StreamFile[]; context: StreamFile[] } {
+  if (!isStreamName(name)) throw new Error(`Stream name "${name}" is not a plain name.`);
+  const artifacts = listDir(join(root, name, ARTIFACTS_DIR), true)
+    .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt))
+    .slice(0, MAX_LISTED);
+  const context = listDir(join(root, name, CONTEXT_DIR), false)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, MAX_LISTED);
+  return { artifacts, context };
 }

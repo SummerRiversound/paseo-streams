@@ -1,0 +1,162 @@
+import { useRpc, useWorkspaceLayout } from "@getpaseo/plugin/client";
+import type { PluginTheme } from "@getpaseo/plugin";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { type StreamFile, streamFilesRpc } from "../shared/rpc";
+import { ARTIFACTS_DIR, CONTEXT_DIR } from "../shared/streams";
+
+type Styles = ReturnType<typeof makeStyles>;
+
+function makeStyles(theme: PluginTheme) {
+  return {
+    section: { color: theme.colors.foregroundMuted, fontSize: 14, marginTop: 8, marginBottom: 8 },
+    cards: { gap: 10, paddingBottom: 4 },
+    card: { width: 168, gap: 6 },
+    preview: {
+      height: 96,
+      padding: 8,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface1,
+      overflow: "hidden" as const,
+    },
+    previewText: { color: theme.colors.foregroundMuted, fontSize: 10, lineHeight: 13 },
+    cardTitle: { color: theme.colors.foreground, fontSize: 13, flex: 1 },
+    cardMeta: { flexDirection: "row" as const, gap: 6 },
+    age: { color: theme.colors.foregroundMuted, fontSize: 12 },
+    row: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, minHeight: 40, paddingVertical: 6 },
+    rowText: { color: theme.colors.foreground, fontSize: 14, flex: 1 },
+    hint: { color: theme.colors.foregroundMuted, fontSize: 13 },
+  };
+}
+
+function ago(iso: string): string {
+  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60 * 24) return `${Math.round(minutes / 60)}h`;
+  return `${Math.round(minutes / (60 * 24))}d`;
+}
+
+export function useStreamFiles(stream: string | undefined) {
+  const readFiles = useRpc(streamFilesRpc);
+  return useQuery({
+    queryKey: ["streams", "files", stream],
+    queryFn: () => readFiles({ name: stream! }),
+    enabled: Boolean(stream),
+    refetchInterval: 15_000,
+  });
+}
+
+function useOpenFile(workspaceId: string) {
+  const layout = useWorkspaceLayout(workspaceId);
+  return (file: StreamFile) => {
+    if (file.isDirectory) return;
+    layout.open({ panelId: "paseo/file", params: { path: file.path } });
+  };
+}
+
+export function ArtifactsRow({
+  files,
+  theme,
+  workspaceId,
+}: {
+  files: StreamFile[];
+  theme: PluginTheme;
+  workspaceId: string;
+}) {
+  const styles = useMemo(() => makeStyles(theme), [theme]);
+  const openFile = useOpenFile(workspaceId);
+  if (files.length === 0) return null;
+  return (
+    <View>
+      <Text style={styles.section}>Artifacts · {files.length}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cards}>
+        {files.map((file) => (
+          <Pressable
+            key={file.path}
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${file.name}`}
+            style={styles.card}
+            onPress={() => openFile(file)}
+          >
+            <View style={styles.preview}>
+              <Text style={styles.previewText} numberOfLines={7}>
+                {file.preview ?? file.name}
+              </Text>
+            </View>
+            <View style={styles.cardMeta}>
+              <Text style={styles.cardTitle} numberOfLines={2}>
+                {file.name}
+              </Text>
+              <Text style={styles.age}>{ago(file.modifiedAt)}</Text>
+            </View>
+          </Pressable>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+function FileRows({
+  files,
+  styles,
+  onOpen,
+}: {
+  files: StreamFile[];
+  styles: Styles;
+  onOpen: (file: StreamFile) => void;
+}) {
+  return (
+    <>
+      {files.map((file) => (
+        <Pressable
+          key={file.path}
+          accessibilityRole="button"
+          accessibilityLabel={file.isDirectory ? `Folder ${file.name}` : `Open ${file.name}`}
+          disabled={file.isDirectory}
+          style={styles.row}
+          onPress={() => onOpen(file)}
+        >
+          <Text style={styles.rowText} numberOfLines={1}>
+            {file.isDirectory ? `${file.name}/` : file.name}
+          </Text>
+          <Text style={styles.age}>{ago(file.modifiedAt)}</Text>
+        </Pressable>
+      ))}
+    </>
+  );
+}
+
+export function ContextTab(props: {
+  folder: string;
+  context: StreamFile[];
+  artifacts: StreamFile[];
+  theme: PluginTheme;
+  workspaceId: string;
+}) {
+  const { folder, context, artifacts, theme, workspaceId } = props;
+  const styles = useMemo(() => makeStyles(theme), [theme]);
+  const openFile = useOpenFile(workspaceId);
+  return (
+    <View>
+      <Text style={styles.section}>Added · {context.length}</Text>
+      {context.length === 0 ? (
+        <Text style={styles.hint}>
+          Put files or folders for this stream in {folder}/{CONTEXT_DIR}.
+        </Text>
+      ) : (
+        <FileRows files={context} styles={styles} onOpen={openFile} />
+      )}
+      <Text style={[styles.section, { marginTop: 20 }]}>From threads · {artifacts.length}</Text>
+      {artifacts.length === 0 ? (
+        <Text style={styles.hint}>
+          Documents threads write land in {folder}/{ARTIFACTS_DIR}.
+        </Text>
+      ) : (
+        <FileRows files={artifacts} styles={styles} onOpen={openFile} />
+      )}
+    </View>
+  );
+}
