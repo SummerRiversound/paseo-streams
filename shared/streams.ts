@@ -29,13 +29,28 @@ export function coordinatorInstructions(stream: string): string {
   ].join("\n");
 }
 
-/** agent.open.before: coordinators get their instructions on every open; any other agent is left alone. */
-export function coordinatorOpen<R extends { labels: Readonly<Record<string, string>>; appendSystemPrompt?: string[] }>(
+/** Claude Projects caps project instructions at 16,000 characters; the same cap keeps prompts bounded. */
+export const INSTRUCTIONS_LIMIT = 16_000;
+
+/** Labels are agent-supplied, so only a plain folder name may become a path. */
+export function isStreamName(name: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name);
+}
+
+/**
+ * agent.open.before: every agent of a stream gets the stream's instructions, and its coordinator
+ * also gets the coordinator instructions. Agents outside any stream are left alone.
+ */
+export function streamOpen<R extends { labels: Readonly<Record<string, string>>; appendSystemPrompt?: string[] }>(
   request: R,
+  readInstructions: (stream: string) => string | null,
 ): R | undefined {
-  if (!isCoordinator(request.labels)) return undefined;
-  return {
-    ...request,
-    appendSystemPrompt: [...(request.appendSystemPrompt ?? []), coordinatorInstructions(request.labels[STREAM_LABEL]!)],
-  };
+  const stream = request.labels[STREAM_LABEL];
+  if (stream === undefined || !isStreamName(stream)) return undefined;
+  const added: string[] = [];
+  if (isCoordinator(request.labels)) added.push(coordinatorInstructions(stream));
+  const instructions = readInstructions(stream)?.trim().slice(0, INSTRUCTIONS_LIMIT);
+  if (instructions) added.push(`Stream instructions:\n${instructions}`);
+  if (added.length === 0) return undefined;
+  return { ...request, appendSystemPrompt: [...(request.appendSystemPrompt ?? []), ...added] };
 }
