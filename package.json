@@ -1,7 +1,7 @@
 {
   "name": "paseo-streams",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
@@ -30,7 +30,7 @@
     "typescript": "^5.9.3",
     "zod": "^4.4.3"
   },
-  "description": "Claude-Projects-style streams for Paseo: one coordinator chat starts threads that share instructions and memory, with a Threads panel.",
+  "description": "One coordinator chat starts threads that share instructions and memory, with an Overview pane showing what each thread is doing, like Claude's Projects mode.",
   "license": "MIT",
   "repository": {
     "type": "git",
