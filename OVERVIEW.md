@@ -1,16 +1,17 @@
 # Streams
 
-Streams lets one coordinator chat run a stream of related work. You send tasks to the coordinator; it starts a thread (another Paseo agent) for each piece of work, and every thread starts from the same instructions and shared notes. A Threads panel beside the chat shows each thread's state and the documents threads wrote. The layout follows the Projects mode in the Code tab of the Claude desktop app.
+Streams lets one coordinator chat run a stream of related work. You send tasks to the coordinator; it starts a thread (another Paseo agent) for each piece of work, and every thread starts from the same instructions and shared notes. An Overview pane beside the chat shows each thread's state and the documents threads wrote. The layout follows the Projects mode in the Code tab of the Claude desktop app.
 
 ## What you see
 
-- **Streams screen.** A Streams row in the sidebar opens a list of your streams. **New stream** asks for a name, an optional goal and the repositories the stream works on, then opens the new stream.
-- **Coordinator chat and Threads panel.** Opening a stream shows the coordinator chat with the Threads panel on its right. Threads are grouped as Ready for review, Waiting on you, Working, Landing, Idle and Resolved. A thread with a pull request shows its number.
+- **Streams screen.** A Streams row in the sidebar opens a list of your streams. Each card shows the stream's threads by state and its last activity. **New stream** asks for a name, an optional goal and the repositories the stream works on, then opens the new stream.
+- **Coordinator chat and Overview pane.** Opening a stream shows the coordinator chat with the Overview pane on its right, with Threads and Context tabs. Threads are grouped as Ready for review, Waiting on you, Working, Landing, Idle and Resolved; search by title or show one state. A thread with a pull request shows its number.
 - **Opening a thread.** Pressing a thread in the panel, the sidebar or the chat opens it beside the Threads list, with the coordinator chat in view; the Threads tab next to it is the way back. A thread working in a repository worktree opens in that worktree's workspace, whose header shows the way back to the stream, the thread's state and age, and its pull request.
 - **Thread buttons.** Above a thread's message box, **N waiting · Next ›** jumps to the next thread that waits on you, and the **Thread** menu marks the thread resolved or reopens it, opens its pull request, shows the coordinator chat, or archives the thread.
-- **Header.** The Threads button shows or hides the panel and carries a dot while a thread waits on you. The stream name menu switches streams and opens the stream settings.
+- **Header.** The stream name menu switches streams, opens the settings or archives the stream. The Overview button shows or hides the pane and carries a dot while a thread waits on you. The gear opens the stream settings.
 - **Threads in the chat.** Each thread the coordinator starts shows as a line in its chat with the thread's live state.
 - **Stream settings.** Edit the goal, the model new threads start on, the instructions, the memory and the repositories.
+- **Archiving.** Archiving a stream archives its coordinator, its threads and the workspaces that hold only them, and moves its folder to `~/Streams/.archived`.
 - **Artifacts and Context.** Documents threads wrote appear as cards at the top of the panel. The Context tab lists the files you added and the files threads wrote; pressing one opens it in Paseo's file view.
 - **Suggested threads.** When the work is not clear yet, the coordinator suggests threads instead of starting them. With the Generative UI plugin installed, the suggestions show as a card with a Start button per thread; without it, as a numbered list.
 - **Waiting count.** The Streams sidebar row shows how many threads wait on you: a pending permission or an error.

@@ -1,10 +1,17 @@
-import { type PluginButtonIconProps, type PluginClientContext, useAgent, useTranslation } from "@getpaseo/plugin/client";
+import {
+  type PluginButtonContentProps,
+  type PluginButtonIconProps,
+  type PluginClientContext,
+  useAgent,
+  useTranslation,
+} from "@getpaseo/plugin/client";
+import { useState } from "react";
 import type { PluginButton, PluginButtonRegistration } from "@getpaseo/plugin/client";
 import type { PluginText } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { View } from "react-native";
-import { type StreamRecord, streamsListRpc } from "../shared/rpc";
-import { PulseDot } from "./motion";
+import { Text, View } from "react-native";
+import { type StreamRecord, streamArchiveRpc, streamsListRpc } from "../shared/rpc";
+import { Press, PulseDot } from "./motion";
 import { messages } from "./i18n";
 import { THREADS_PANEL } from "./navigate";
 import { useStreamThreads } from "./stream-threads";
@@ -63,7 +70,52 @@ export function toggleThreads(
   else layout.open(target);
 }
 
-function menuButton(client: PluginClientContext, stream: StreamRecord, all: StreamRecord[]): PluginButton<PluginText> {
+/** Asks before archiving, since it stops the stream's agents; the folder itself is kept under .archived. */
+function archiveConfirm(client: PluginClientContext, name: string, onChanged: () => void) {
+  return function ArchiveConfirm({ theme, close }: PluginButtonContentProps) {
+    const { t } = useTranslation(messages);
+    const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+    const archive = async () => {
+      setState({ busy: true, error: null });
+      try {
+        await client.rpc(streamArchiveRpc, { name });
+        close();
+        onChanged();
+        client.openScreen({ screenId: "streams" });
+      } catch (error) {
+        setState({ busy: false, error: (error as Error).message });
+      }
+    };
+    const button = { minHeight: 32, paddingHorizontal: 12, borderRadius: 8, justifyContent: "center" as const };
+    return (
+      <View style={{ padding: 16, gap: 12 }}>
+        <Text style={{ color: theme.colors.foreground, fontSize: 15, fontWeight: "600" }}>{t("archive.title", { name })}</Text>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>{t("archive.body")}</Text>
+        {state.error ? <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{state.error}</Text> : null}
+        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
+          <Press accessibilityRole="button" style={[button, { backgroundColor: theme.colors.surface2 }]} onPress={close}>
+            <Text style={{ color: theme.colors.foreground, fontSize: 13 }}>{t("cancel")}</Text>
+          </Press>
+          <Press
+            accessibilityRole="button"
+            disabled={state.busy}
+            style={[button, { backgroundColor: theme.colors.statusDanger }, state.busy && { opacity: 0.5 }]}
+            onPress={archive}
+          >
+            <Text style={{ color: "#fff", fontSize: 13, fontWeight: "600" }}>{state.busy ? t("archive.busy") : t("archive.confirm")}</Text>
+          </Press>
+        </View>
+      </View>
+    );
+  };
+}
+
+function menuButton(
+  client: PluginClientContext,
+  stream: StreamRecord,
+  all: StreamRecord[],
+  onChanged: () => void,
+): PluginButton<PluginText> {
   const others = all.filter((other) => other.name !== stream.name && other.workspaceId && other.coordinatorId);
   return {
     title: messages.message("header.streamMenu", { name: stream.name }),
@@ -89,6 +141,13 @@ function menuButton(client: PluginClientContext, stream: StreamRecord, all: Stre
             onPress: () => client.openScreen({ screenId: "settings", params: { name: stream.name } }),
           },
         },
+        {
+          kind: "item",
+          id: "archive",
+          title: messages.message("archive.menu"),
+          icon: "Archive",
+          behavior: { kind: "popover", Content: archiveConfirm(client, stream.name, onChanged) },
+        },
         ...(others.length ? [{ kind: "separator" as const, id: "switch" }] : []),
         // Button ids match ^[a-z][a-z0-9-]*$, so stream names (which may hold "_" or ".") cannot be used in them.
         ...others.map((other, index) => ({
@@ -107,11 +166,12 @@ function menuButton(client: PluginClientContext, stream: StreamRecord, all: Stre
 }
 
 /**
- * Header buttons live per workspace, so each stream's coordinator workspace gets a Threads toggle and a
- * stream menu. `sync` adds them for new streams and removes them for streams that are gone.
+ * Header buttons live per workspace, so each stream's coordinator workspace gets a stream menu, a Threads
+ * toggle and a settings button. `sync` adds them for new streams and removes them for streams that are gone.
  */
 export function makeHeaderButtons(client: PluginClientContext) {
-  const registered = new Map<string, { threads: PluginButtonRegistration<PluginText>; menu: PluginButtonRegistration<PluginText> }>();
+  // In the mock's order: the stream menu, then the Threads toggle, then settings.
+  const registered = new Map<string, PluginButtonRegistration<PluginText>[]>();
 
   async function sync() {
     const { streams } = await client.rpc(streamsListRpc, {});
@@ -120,29 +180,40 @@ export function makeHeaderButtons(client: PluginClientContext) {
       const { workspaceId, coordinatorId } = stream;
       if (!workspaceId || !coordinatorId) continue;
       live.add(workspaceId);
-      const menu = menuButton(client, stream, streams);
+      const menu = menuButton(client, stream, streams, () => void sync());
       const existing = registered.get(workspaceId);
       if (existing) {
-        existing.menu.update(menu);
+        existing[0]?.update(menu);
         continue;
       }
-      registered.set(workspaceId, {
-        threads: client.addHeaderButton({
+      registered.set(workspaceId, [
+        client.addHeaderButton({ id: "stream", workspaceId, button: menu }),
+        client.addHeaderButton({
           id: "threads",
           workspaceId,
           button: {
-            title: messages.message("threads"),
+            title: messages.message("overview"),
             icon: threadsIcon(coordinatorId),
             behavior: { kind: "action", onPress: () => toggleThreads(client, { workspaceId, coordinatorId }) },
           },
         }),
-        menu: client.addHeaderButton({ id: "stream", workspaceId, button: menu }),
-      });
+        client.addHeaderButton({
+          id: "settings",
+          workspaceId,
+          button: {
+            title: messages.message("streamSettings"),
+            icon: "Settings",
+            behavior: {
+              kind: "action",
+              onPress: () => client.openScreen({ screenId: "settings", params: { name: stream.name } }),
+            },
+          },
+        }),
+      ]);
     }
     for (const [workspaceId, buttons] of registered) {
       if (live.has(workspaceId)) continue;
-      buttons.threads.remove();
-      buttons.menu.remove();
+      for (const button of buttons) button.remove();
       registered.delete(workspaceId);
     }
   }
@@ -150,10 +221,7 @@ export function makeHeaderButtons(client: PluginClientContext) {
   return {
     sync: () => sync().catch((error) => console.error("Streams: could not update header buttons", error)),
     dispose: () => {
-      for (const buttons of registered.values()) {
-        buttons.threads.remove();
-        buttons.menu.remove();
-      }
+      for (const buttons of registered.values()) for (const button of buttons) button.remove();
       registered.clear();
     },
   };

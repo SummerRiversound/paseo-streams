@@ -4,7 +4,15 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createStreamFolder, listStreamFiles, listStreams, readStream, removeStreamFolder, updateStream } from "../server/folders";
+import {
+  archiveStreamFolder,
+  createStreamFolder,
+  listStreamFiles,
+  listStreams,
+  readStream,
+  removeStreamFolder,
+  updateStream,
+} from "../server/folders";
 import { utimesSync } from "node:fs";
 
 const root = () => mkdtempSync(join(tmpdir(), "streams-"));
@@ -123,4 +131,16 @@ test("an update with a bad repository or oversized text changes nothing", () => 
 
 test("updating a stream that does not exist is refused", () => {
   assert.throws(() => updateStream(root(), "missing", { goal: "x" }), /does not exist/);
+});
+
+test("an archived stream leaves the list, keeps its files and frees its name", () => {
+  const base = root();
+  createStreamFolder(base, { name: "storefront", goal: "", repos: [] });
+  writeFileSync(join(base, "storefront", "MEMORY.md"), "- keep me\n");
+  const moved = archiveStreamFolder(base, "storefront", new Date("2026-12-07T06:00:00Z"));
+  assert.deepEqual(listStreams(base), []);
+  assert.equal(readFileSync(join(moved, "MEMORY.md"), "utf8"), "- keep me\n");
+  assert.equal(moved, join(base, ".archived", "storefront-20261207T060000Z"));
+  createStreamFolder(base, { name: "storefront", goal: "", repos: [] });
+  assert.equal(listStreams(base).length, 1);
 });

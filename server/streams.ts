@@ -1,9 +1,9 @@
 import type { RpcInput } from "@getpaseo/plugin";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { join } from "node:path";
-import type { StreamRecord, streamCreateRpc } from "../shared/rpc";
+import type { StreamRecord, streamArchiveRpc, streamCreateRpc } from "../shared/rpc";
 import { ROLE_LABEL, STREAM_LABEL } from "../shared/streams";
-import { STREAMS_ROOT, createStreamFolder, listStreams, removeStreamFolder, writeRecord } from "./folders";
+import { STREAMS_ROOT, archiveStreamFolder, createStreamFolder, listStreams, removeStreamFolder, writeRecord } from "./folders";
 
 export async function listStreamRecords(): Promise<{ streams: StreamRecord[] }> {
   return { streams: listStreams(STREAMS_ROOT) };
@@ -39,4 +39,38 @@ export async function createStream(
     removeStreamFolder(STREAMS_ROOT, record.name);
     throw error;
   }
+}
+
+/**
+ * Archives a stream: its agents and the workspaces that hold only its agents, then moves its folder
+ * under .archived. A workspace shared with other agents keeps them; only the stream's agents leave it.
+ * Archiving just the coordinator is not enough: Paseo then opens a fresh agent in its workspace.
+ */
+export async function archiveStream({ name }: RpcInput<typeof streamArchiveRpc>, { paseo }: PluginHandlerContext) {
+  const record = listStreams(STREAMS_ROOT).find((stream) => stream.name === name);
+  if (!record) throw new Error(`Stream "${name}" does not exist.`);
+  const entries = [];
+  for (let cursor: string | undefined, page = 0; page < 50; page++) {
+    // The daemon serves at most 200 agents a page.
+    const result = await paseo.agents.list({ filter: { includeBackground: true }, page: { limit: 200, cursor } });
+    entries.push(...result.entries);
+    if (!result.pageInfo.hasMore || !result.pageInfo.nextCursor) break;
+    cursor = result.pageInfo.nextCursor;
+  }
+  const live = entries.map(({ agent }) => agent).filter((agent) => !agent.archivedAt);
+  const ofStream = (agent: (typeof live)[number]) =>
+    agent.labels[STREAM_LABEL] === name || agent.id === record.coordinatorId;
+  const workspaces = new Set(live.filter(ofStream).map((agent) => agent.workspaceId).filter((id): id is string => Boolean(id)));
+  if (record.workspaceId) workspaces.add(record.workspaceId);
+  for (const id of workspaces) {
+    const others = live.some((agent) => agent.workspaceId === id && !ofStream(agent));
+    if (!others) await paseo.workspaces.ref(id).archive();
+  }
+  for (const agent of live) {
+    if (ofStream(agent) && agent.workspaceId && live.some((other) => other.workspaceId === agent.workspaceId && !ofStream(other))) {
+      await paseo.agents.ref(agent.id).archive();
+    }
+  }
+  archiveStreamFolder(STREAMS_ROOT, name);
+  return { ok: true as const };
 }
