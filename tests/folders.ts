@@ -21,7 +21,14 @@ test("a created stream is listed and read back with its goal, repositories and i
   const [stream] = listStreams(base);
   assert.equal(stream?.name, "storefront");
   assert.deepEqual(stream?.repos, [repoDir]);
-  assert.deepEqual(readStream(base, "storefront"), { goal: "Keep checkout fast", repos: [repoDir], instructions: "Target main." });
+  writeFileSync(join(base, "storefront", "MEMORY.md"), "- Owner: payments\n");
+  assert.deepEqual(readStream(base, "storefront"), {
+    goal: "Keep checkout fast",
+    repos: [repoDir],
+    instructions: "Target main.",
+    memory: "- Owner: payments\n",
+    memoryPath: join(base, "storefront", "MEMORY.md"),
+  });
 });
 
 test("creating refuses an existing folder, a bad name, or a repository that is not a directory", () => {

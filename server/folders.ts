@@ -32,7 +32,14 @@ export function readStream(root: string, name: string): StreamFiles | null {
   if (!isStreamName(name)) return null;
   const record = readRecord(root, name);
   if (!record) return null;
-  return { goal: record.goal, repos: record.repos, instructions: readText(join(root, name, "INSTRUCTIONS.md")) };
+  const memoryPath = join(root, name, "MEMORY.md");
+  return {
+    goal: record.goal,
+    repos: record.repos,
+    instructions: readText(join(root, name, "INSTRUCTIONS.md")),
+    memory: readText(memoryPath),
+    memoryPath,
+  };
 }
 
 export function listStreams(root: string): StreamRecord[] {

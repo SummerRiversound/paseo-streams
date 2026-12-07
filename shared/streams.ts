@@ -40,11 +40,22 @@ export function coordinatorInstructions(stream: string, goal: string, repos: rea
   return lines.join("\n");
 }
 
-/** What a stream folder holds for its agents: stream.json's goal and repositories, and INSTRUCTIONS.md. */
+/** What a stream folder holds for its agents: stream.json's goal and repositories, INSTRUCTIONS.md and MEMORY.md. */
 export interface StreamFiles {
   goal: string;
   repos: string[];
   instructions: string | null;
+  memory: string | null;
+  memoryPath: string;
+}
+
+export function memoryBlock(files: StreamFiles): string {
+  const notes = files.memory?.trim().slice(0, INSTRUCTIONS_LIMIT);
+  return [
+    `Stream memory (${files.memoryPath}): notes every agent of this stream shares.`,
+    "- To remember a requirement, decision or pitfall for the stream, append one short line to that file; to forget one, delete its line. Save only what later threads need.",
+    notes ? `Current notes:\n${notes}` : "No notes yet.",
+  ].join("\n");
 }
 
 /** Claude Projects caps project instructions at 16,000 characters; the same cap keeps prompts bounded. */
@@ -70,6 +81,7 @@ export function streamOpen<R extends { labels: Readonly<Record<string, string>>;
   if (isCoordinator(request.labels)) added.push(coordinatorInstructions(stream, files?.goal ?? "", files?.repos ?? []));
   const instructions = files?.instructions?.trim().slice(0, INSTRUCTIONS_LIMIT);
   if (instructions) added.push(`Stream instructions:\n${instructions}`);
+  if (files) added.push(memoryBlock(files));
   if (added.length === 0) return undefined;
   return { ...request, appendSystemPrompt: [...(request.appendSystemPrompt ?? []), ...added] };
 }
