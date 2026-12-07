@@ -5,7 +5,7 @@ import {
   useAgent,
   useTranslation,
 } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
@@ -58,7 +58,25 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     ringDot: { width: 4, height: 4, borderRadius: 2, alignSelf: "center" as const, marginTop: 3 },
     age: { color: theme.colors.foregroundMuted, fontSize: 13 },
     empty: { color: theme.colors.foregroundMuted, fontSize: 13, marginTop: 8 },
-    tabs: { flexDirection: "row" as const, gap: 18, marginBottom: 8 },
+    tabs: { flexDirection: "row" as const, alignItems: "center" as const, gap: 18, marginBottom: 8 },
+    tools: { flexDirection: "row" as const, gap: 4, marginLeft: "auto" as const },
+    tool: { width: 32, height: 32, borderRadius: 8, alignItems: "center" as const, justifyContent: "center" as const },
+    toolOn: { backgroundColor: theme.colors.surface2 },
+    search: {
+      minHeight: 36,
+      paddingHorizontal: 10,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface1,
+      color: theme.colors.foreground,
+      fontSize: 13,
+      marginBottom: 8,
+    },
+    chips: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 6, marginBottom: 8 },
+    chip: { paddingHorizontal: 10, minHeight: 28, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.border, justifyContent: "center" as const },
+    chipOn: { backgroundColor: theme.colors.surface2, borderColor: theme.colors.foregroundMuted },
+    chipText: { color: theme.colors.foreground, fontSize: 12 },
     tab: { minHeight: 36, justifyContent: "center" as const, borderBottomWidth: 2, borderBottomColor: "transparent" },
     tabActive: { borderBottomColor: theme.colors.foreground },
     tabText: { color: theme.colors.foregroundMuted, fontSize: 14 },
@@ -170,12 +188,18 @@ export function makeThreadsPanel(client: PluginClientContext) {
     const { t } = useTranslation(messages);
     const [collapsed, setCollapsed] = useState<ReadonlySet<Group>>(() => new Set(["resolved"]));
     const [tab, setTab] = useState<"threads" | "context">("threads");
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [search, setSearch] = useState("");
+    const [filterOpen, setFilterOpen] = useState(false);
+    // null shows every group, as Claude's filter starts.
+    const [onlyGroup, setOnlyGroup] = useState<Group | null>(null);
     const coordinator = useAgent(params.agentId, (agent) => ({
       id: agent.id,
       parentAgentId: agent.parentAgentId,
       labels: agent.labels,
     }));
-    const { ordered, total, pullRequests } = useStreamThreads(coordinator);
+    const { ordered: allGroups, total, pullRequests } = useStreamThreads(coordinator, searchOpen ? search : "");
+    const ordered = onlyGroup ? allGroups.filter((entry) => entry.group === onlyGroup) : allGroups;
     const files = useStreamFiles(coordinator?.labels[STREAM_LABEL]);
 
     if (!coordinator) return <View style={styles.screen} />;
@@ -208,7 +232,58 @@ export function makeThreadsPanel(client: PluginClientContext) {
               </Text>
             </Press>
           ))}
+          {tab === "threads" ? (
+            <View style={styles.tools}>
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={t("filter.search")}
+                accessibilityState={{ selected: searchOpen }}
+                style={[styles.tool, searchOpen && styles.toolOn]}
+                onPress={() => {
+                  setSearchOpen((open) => !open);
+                  setSearch("");
+                }}
+              >
+                <Icon name="Search" size={16} color={theme.colors.foregroundMuted} />
+              </Press>
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={t("filter.filter")}
+                accessibilityState={{ selected: filterOpen }}
+                style={[styles.tool, (filterOpen || onlyGroup) && styles.toolOn]}
+                onPress={() => setFilterOpen((open) => !open)}
+              >
+                <Icon name="ListFilter" size={16} color={theme.colors.foregroundMuted} />
+              </Press>
+            </View>
+          ) : null}
         </View>
+        {tab === "threads" && searchOpen ? (
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            autoFocus
+            placeholder={t("filter.searchPlaceholder")}
+            placeholderTextColor={theme.colors.foregroundMuted}
+            accessibilityLabel={t("filter.search")}
+            style={styles.search}
+          />
+        ) : null}
+        {tab === "threads" && filterOpen ? (
+          <View style={styles.chips}>
+            {([null, ...allGroups.map((entry) => entry.group)] as (Group | null)[]).map((group) => (
+              <Press
+                key={group ?? "all"}
+                accessibilityRole="button"
+                accessibilityState={{ selected: onlyGroup === group }}
+                style={[styles.chip, onlyGroup === group && styles.chipOn]}
+                onPress={() => setOnlyGroup(group)}
+              >
+                <Text style={styles.chipText}>{group ? t(`group.${group}`) : t("filter.all")}</Text>
+              </Press>
+            ))}
+          </View>
+        ) : null}
         {tab === "context" ? (
           files.data ? (
             <ContextTab

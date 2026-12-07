@@ -17,7 +17,7 @@ import { ScrollView, Text, View } from "react-native";
 import { type StreamRecord, streamsListRpc } from "../shared/rpc";
 import type { Group } from "../shared/status";
 import { STREAM_LABEL } from "../shared/streams";
-import { ringColor, useStreamThreads, useWaitingCount } from "./stream-threads";
+import { ringColor, useStreamThreads } from "./stream-threads";
 import { Chevron, Press, PulseDot } from "./motion";
 import { openThread } from "./navigate";
 import { messages } from "./i18n";
@@ -30,7 +30,7 @@ const INDICATORS = ["needs_input", "failed", "attention", "running", "done"];
 
 function makeStyles(theme: PluginTheme) {
   return {
-    list: { paddingBottom: 16 },
+    list: { paddingTop: 8, paddingBottom: 16 },
     section: {
       color: theme.colors.foregroundMuted,
       fontSize: 11,
@@ -220,7 +220,6 @@ export function makeStreamsSidebarView(client: PluginClientContext) {
     const { t } = useTranslation(messages);
     const list = useRpc(streamsListRpc);
     const streams = useQuery({ queryKey: ["streams", "list"], queryFn: () => list({}), refetchInterval: 30_000 });
-    const waiting = useWaitingCount();
     // Coordinators and threads already show under STREAMS, so their workspaces leave the list below,
     // as a Claude project's sessions stay out of its plain session list.
     const streamWorkspaces = useAgents({
@@ -237,16 +236,7 @@ export function makeStreamsSidebarView(client: PluginClientContext) {
     const activeKey = active.agent?.key ?? null;
     return (
       <ScrollView contentContainerStyle={styles.list}>
-        <Press
-          hoverStyle={styles.hover}
-          accessibilityRole="button"
-          accessibilityLabel={waiting ? t("sidebar.allStreamsWaiting", { count: waiting }) : t("sidebar.allStreamsLabel")}
-          style={styles.row}
-          onPress={() => client.openScreen({ screenId: "streams" })}
-        >
-          <Text style={[styles.section, { paddingHorizontal: 0, flex: 1 }]}>{t("streams").toUpperCase()}</Text>
-          {waiting ? <WaitingBadge count={waiting} theme={theme} styles={styles} /> : null}
-        </Press>
+        {/* The sidebar's own Streams row (with its waiting count) heads this list, as the mock's Projects row does. */}
         {streams.error ? (
           <Text style={[styles.secondary, { paddingHorizontal: 12 }]}>{t("sidebar.readError")}</Text>
         ) : null}

@@ -3,6 +3,20 @@ import { defineTranslations, type useTranslation } from "@getpaseo/plugin/client
 // Korean follows the words Paseo's own Korean UI uses (워크스페이스, 검토 대기, 작업 중, 보관, 취소, 만들기)
 // and its 합니다 style for sentences.
 const en = {
+  overview: "Overview",
+  archive: {
+    menu: "Archive stream",
+    title: "Archive {{name}}?",
+    body: "Its coordinator and threads stop and leave your lists. The stream folder moves to ~/Streams/.archived, so its files stay.",
+    confirm: "Archive",
+    busy: "Archiving…",
+  },
+  filter: {
+    search: "Search threads",
+    searchPlaceholder: "Search threads",
+    filter: "Filter by state",
+    all: "All",
+  },
   streams: "Streams",
   allStreams: "All streams",
   newStream: "New stream",
@@ -57,10 +71,9 @@ const en = {
   },
   screen: {
     openStream: "Open stream {{name}}",
-    cardThreads_one: "{{count}} thread",
-    cardThreads_other: "{{count}} threads",
-    cardWorking: "{{threads}} · {{count}} working",
     noCoordinator: "No coordinator recorded in stream.json",
+    noThreads: "No threads yet",
+    lastActivity: "{{age}} ago",
     loadingStreams: "Loading streams…",
     readError: "Could not read streams: {{message}}",
     name: "Name",
@@ -75,9 +88,6 @@ const en = {
     create: "Create stream",
   },
   sidebar: {
-    allStreamsLabel: "All streams",
-    allStreamsWaiting_one: "All streams, {{count}} waiting on you",
-    allStreamsWaiting_other: "All streams, {{count}} waiting on you",
     readError: "Could not read streams.",
     stream: "Stream {{name}}",
     streamWaiting: "Stream {{name}}, {{count}} waiting on you",
@@ -141,6 +151,20 @@ const en = {
 };
 
 const ko = {
+  overview: "개요",
+  archive: {
+    menu: "스트림 보관",
+    title: "{{name}} 스트림을 보관할까요?",
+    body: "코디네이터와 스레드가 멈추고 목록에서 빠집니다. 스트림 폴더는 ~/Streams/.archived로 옮겨져 파일은 그대로 남습니다.",
+    confirm: "보관",
+    busy: "보관하는 중…",
+  },
+  filter: {
+    search: "스레드 검색",
+    searchPlaceholder: "스레드 검색",
+    filter: "상태로 거르기",
+    all: "전체",
+  },
   streams: "스트림",
   allStreams: "모든 스트림",
   newStream: "새 스트림",
@@ -194,9 +218,9 @@ const ko = {
   },
   screen: {
     openStream: "{{name}} 스트림 열기",
-    cardThreads_other: "스레드 {{count}}개",
-    cardWorking: "{{threads}} · {{count}}개 작업 중",
     noCoordinator: "stream.json에 코디네이터가 기록되어 있지 않습니다",
+    noThreads: "아직 스레드 없음",
+    lastActivity: "{{age}} 전",
     loadingStreams: "스트림을 불러오는 중…",
     readError: "스트림을 읽지 못했습니다: {{message}}",
     name: "이름",
@@ -211,8 +235,6 @@ const ko = {
     create: "스트림 만들기",
   },
   sidebar: {
-    allStreamsLabel: "모든 스트림",
-    allStreamsWaiting_other: "모든 스트림, 응답 필요 {{count}}개",
     readError: "스트림을 읽지 못했습니다.",
     stream: "{{name}} 스트림",
     streamWaiting: "{{name}} 스트림, 응답 필요 {{count}}개",

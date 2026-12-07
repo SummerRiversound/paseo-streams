@@ -22,7 +22,11 @@ export async function streamThreads(_input: unknown, { paseo }: PluginHandlerCon
   for (const stream of listStreams(STREAMS_ROOT)) {
     const { workspaceId: coordinatorWorkspaceId, coordinatorId } = stream;
     if (!coordinatorWorkspaceId || !coordinatorId) continue;
-    const { entries } = await paseo.agents.list({ filter: { labels: { [STREAM_LABEL]: stream.name } }, page: { limit: 200 } });
+    const { entries } = await paseo.agents.list({
+      // Threads of a background coordinator are background too.
+      filter: { labels: { [STREAM_LABEL]: stream.name }, includeBackground: true },
+      page: { limit: 200 },
+    });
     for (const { agent } of entries) {
       if (agent.id === coordinatorId || isCoordinator(agent.labels) || !agent.workspaceId || agent.archivedAt) continue;
       // Threads beside the coordinator share its workspace, whose pull request is not theirs.

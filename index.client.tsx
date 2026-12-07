@@ -49,7 +49,7 @@ export default function contribute(client: PluginClientContext) {
   });
   addThreadLines(client);
   const disposeThreadChrome = makeThreadChrome(client);
-  client.addAgentPanel({ id: "threads", title: messages.message("threads"), icon: "ListTree", Component: makeThreadsPanel(client) });
+  client.addAgentPanel({ id: "threads", title: messages.message("overview"), icon: "ListTree", Component: makeThreadsPanel(client) });
   client.addCommandCenterItem({
     id: "open-threads",
     title: messages.message("openStreamThreads"),

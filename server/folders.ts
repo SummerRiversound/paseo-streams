@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { mkdirSync, openSync, readFileSync, readSync, closeSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, openSync, readFileSync, readSync, closeSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, isAbsolute, join } from "node:path";
 import { type StreamFile, type StreamRecord, streamRecord } from "../shared/rpc";
@@ -125,6 +125,16 @@ export function updateStream(root: string, name: string, patch: StreamPatch): vo
 export function removeStreamFolder(root: string, name: string): void {
   if (!isStreamName(name)) throw new Error(`Stream name "${name}" is not a plain name.`);
   rmSync(join(root, name), { recursive: true, force: true });
+}
+
+/** Archived streams move under .archived (hidden from the list, since names start with a letter or digit). */
+export function archiveStreamFolder(root: string, name: string, now = new Date()): string {
+  if (!isStreamName(name)) throw new Error(`Stream name "${name}" is not a plain name.`);
+  const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  const target = join(root, ".archived", `${name}-${stamp}`);
+  mkdirSync(join(root, ".archived"), { recursive: true });
+  renameSync(join(root, name), target);
+  return target;
 }
 
 const PREVIEW_CHARS = 400;

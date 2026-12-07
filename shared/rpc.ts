@@ -107,3 +107,9 @@ export const streamThreadsRpc = defineRpc({
     pullRequests: z.record(z.string(), z.object({ number: z.number().optional(), url: z.string() }).nullable()),
   }),
 });
+
+export const streamArchiveRpc = defineRpc({
+  name: "streams.archive",
+  input: z.object({ name: z.string() }),
+  output: z.object({ ok: z.literal(true) }),
+});

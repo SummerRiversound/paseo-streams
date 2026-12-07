@@ -27,8 +27,12 @@ export function useDaemonState(agentIds: readonly string[], workspaceIds: readon
 }
 
 /** A stream's threads in Claude Projects' groups and order, empty groups left out. */
-export function useStreamThreads(coordinator: AgentLike | null) {
-  const where = (agent: AgentLike) => coordinator !== null && isThreadOf(agent, coordinator);
+export function useStreamThreads(coordinator: AgentLike | null, search = "") {
+  const needle = search.trim().toLowerCase();
+  const where = (agent: AgentLike & { title?: string | null }) =>
+    coordinator !== null &&
+    isThreadOf(agent, coordinator) &&
+    (!needle || (agent.title ?? "").toLowerCase().includes(needle));
   const byWorkspace = useAgents({ where, groupBy: (agent) => agent.workspaceId });
   const state = useDaemonState(
     byWorkspace.flatMap((group) => group.items.map((item) => item.id)),

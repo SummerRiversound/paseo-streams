@@ -2,9 +2,10 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { join } from "node:path";
 import { STREAMS_ROOT, listStreamFiles, listStreams, readStream, updateStream } from "./server/folders";
 import { threadState } from "./server/state";
-import { createStream, listStreamRecords } from "./server/streams";
+import { archiveStream, createStream, listStreamRecords } from "./server/streams";
 import { streamThreads } from "./server/threads";
 import {
+  streamArchiveRpc,
   streamCreateRpc,
   streamFilesRpc,
   streamReadRpc,
@@ -23,6 +24,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(streamsListRpc, listStreamRecords);
   server.handle(streamThreadsRpc, streamThreads);
   server.handle(streamCreateRpc, createStream);
+  server.handle(streamArchiveRpc, archiveStream);
   server.handle(streamFilesRpc, async ({ name }) => ({
     folder: join(STREAMS_ROOT, name),
     ...listStreamFiles(STREAMS_ROOT, name),

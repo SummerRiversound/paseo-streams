@@ -1,11 +1,20 @@
-import { type PluginClientContext, type PluginScreenProps, useAgents, useRpc, useTranslation } from "@getpaseo/plugin/client";
+import {
+  type PluginClientContext,
+  type PluginScreenProps,
+  useAgent,
+  useAgents,
+  useRpc,
+  useTranslation,
+} from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, Modal, TextInput } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { type StreamRecord, streamCreateRpc, streamsListRpc } from "../shared/rpc";
-import { ROLE_LABEL, STREAM_LABEL } from "../shared/streams";
+import { isThreadOf } from "../shared/streams";
+import { agoParts } from "../shared/status";
+import { ringColor, useStreamThreads } from "./stream-threads";
 import { openThread, showStream } from "./navigate";
 import { Press } from "./motion";
 import { messages } from "./i18n";
@@ -40,6 +49,8 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     name: { color: theme.colors.foreground, fontSize: 16, fontWeight: "600" as const },
     goal: { color: theme.colors.foregroundMuted, fontSize: 13 },
     meta: { color: theme.colors.foregroundMuted, fontSize: 12, marginTop: "auto" as const },
+    groupRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8 },
+    ring: { width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
     button: {
       minHeight: 36,
       paddingHorizontal: 14,
@@ -71,19 +82,25 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
   };
 }
 
-function StreamCard({ stream, styles, onOpen }: { stream: StreamRecord; styles: Styles; onOpen: OpenStream }) {
-  const threads = useAgents({
-    where: (agent) => agent.labels[STREAM_LABEL] === stream.name && agent.labels[ROLE_LABEL] !== "coordinator",
-  });
-  const working = useAgents({
-    where: (agent) =>
-      agent.labels[STREAM_LABEL] === stream.name &&
-      agent.labels[ROLE_LABEL] !== "coordinator" &&
-      agent.status === "running",
-  });
+function StreamCard(props: { stream: StreamRecord; styles: Styles; theme: PluginTheme; onOpen: OpenStream }) {
+  const { stream, styles, theme, onOpen } = props;
   const { t } = useTranslation(messages);
+  const [coordinatorRef] = useAgents({ where: (agent) => agent.id === stream.coordinatorId });
+  const coordinator = useAgent(coordinatorRef ?? "", (agent) => ({
+    id: agent.id,
+    parentAgentId: agent.parentAgentId,
+    labels: agent.labels,
+    lastActivityAt: agent.lastActivityAt,
+  }));
+  const { ordered } = useStreamThreads(coordinator);
+  const [latestRef] = useAgents({
+    where: (agent) => coordinator !== null && isThreadOf(agent, coordinator),
+    orderBy: ["lastActivityAt", "desc"],
+  });
+  const latestThreadAt = useAgent(latestRef ?? "", (agent) => agent.lastActivityAt);
+  const last = [coordinator?.lastActivityAt, latestThreadAt].filter((at): at is string => Boolean(at)).sort().at(-1);
+  const age = last ? agoParts(Date.now() - Date.parse(last)) : null;
   const openable = Boolean(stream.workspaceId && stream.coordinatorId);
-  const count = t("screen.cardThreads", { count: threads.length });
   return (
     <Press
       accessibilityRole="button"
@@ -97,18 +114,17 @@ function StreamCard({ stream, styles, onOpen }: { stream: StreamRecord; styles: 
       <Text style={styles.name} numberOfLines={1}>
         {stream.name}
       </Text>
-      {stream.goal ? (
-        <Text style={styles.goal} numberOfLines={2}>
-          {stream.goal}
-        </Text>
-      ) : null}
-      <Text style={styles.meta}>
-        {openable
-          ? working.length
-            ? t("screen.cardWorking", { threads: count, count: working.length })
-            : count
-          : t("screen.noCoordinator")}
-      </Text>
+      {!openable ? <Text style={styles.goal}>{t("screen.noCoordinator")}</Text> : null}
+      {openable && ordered.length === 0 ? <Text style={styles.goal}>{t("screen.noThreads")}</Text> : null}
+      {ordered.map(({ group, items }) => (
+        <View key={group} style={styles.groupRow}>
+          <View style={[styles.ring, { borderColor: ringColor(theme, group) }]} />
+          <Text style={styles.goal}>
+            {t(`group.${group}`)} · {items.length}
+          </Text>
+        </View>
+      ))}
+      {age ? <Text style={styles.meta}>{t("screen.lastActivity", { age: t(`age.${age.unit}`, { n: age.n }) })}</Text> : null}
     </Press>
   );
 }
@@ -256,7 +272,7 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
         {query.data ? (
           <View style={styles.grid}>
             {query.data.streams.map((stream) => (
-              <StreamCard key={stream.name} stream={stream} styles={styles} onOpen={openStream} />
+              <StreamCard key={stream.name} stream={stream} styles={styles} theme={theme} onOpen={openStream} />
             ))}
             <Press
               accessibilityRole="button"
