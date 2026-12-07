@@ -2,6 +2,7 @@ import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plug
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { Text } from "react-native";
 import { makeHeaderButtons } from "./client/header";
+import { addThreadLines } from "./client/thread-line";
 import { makeStreamsSidebarView } from "./client/sidebar-view";
 import { useWaitingCount } from "./client/stream-threads";
 import { makeStreamsScreen } from "./client/streams-screen";
@@ -34,6 +35,7 @@ export default function contribute(client: PluginClientContext) {
     description: "Streams with their threads by state, then your workspaces.",
     Component: makeStreamsSidebarView(client),
   });
+  addThreadLines(client);
   client.addAgentPanel({ id: "threads", title: "Threads", icon: "ListTree", Component: ThreadsPanel });
   client.addCommandCenterItem({
     id: "open-threads",
