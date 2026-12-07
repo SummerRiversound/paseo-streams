@@ -1,19 +1,13 @@
-import { type AgentRef, type PluginAgentPanelProps, useAgent, useAgents, useRpc } from "@getpaseo/plugin/client";
+import { type AgentRef, type PluginAgentPanelProps, useAgent } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
-import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { threadStateRpc } from "../shared/rpc";
 import { ArtifactsRow, ContextTab, useStreamFiles } from "./files";
-import { GROUPS, GROUP_TITLES, type Group, type PullRequestLike, groupOf } from "../shared/status";
-import { STREAM_LABEL, isCoordinator, isThreadOf } from "../shared/streams";
+import { GROUP_TITLES, type Group, type PullRequestLike } from "../shared/status";
+import { type DaemonState, ringColor, useStreamThreads } from "./stream-threads";
+import { STREAM_LABEL, isCoordinator } from "../shared/streams";
 
 type Styles = ReturnType<typeof makeStyles>;
-interface DaemonState {
-  pullRequests: Readonly<Record<string, PullRequestLike | null>>;
-  awaitingPermission: Readonly<Record<string, boolean>>;
-}
-const EMPTY_STATE: DaemonState = { pullRequests: {}, awaitingPermission: {} };
 
 function makeStyles(theme: PluginTheme, compact: boolean) {
   return {
@@ -36,20 +30,6 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     tabText: { color: theme.colors.foregroundMuted, fontSize: 14 },
     tabTextActive: { color: theme.colors.foreground },
   };
-}
-
-function ringColor(theme: PluginTheme, group: Group): string {
-  switch (group) {
-    case "ready":
-    case "landing":
-      return theme.colors.statusSuccess;
-    case "waiting":
-      return theme.colors.statusWarning;
-    case "working":
-      return theme.colors.accent;
-    default:
-      return theme.colors.foregroundMuted;
-  }
 }
 
 function summaryOf(group: Group, pr: PullRequestLike | null, failed: boolean): string {
@@ -75,21 +55,6 @@ function ago(iso: string, now: number): string {
   if (minutes < 60) return `${minutes}m`;
   if (minutes < 60 * 24) return `${Math.round(minutes / 60)}h`;
   return `${Math.round(minutes / (60 * 24))}d`;
-}
-
-/**
- * Pull requests and pending permissions live on the daemon, not in the app's agent snapshots,
- * so the panel asks for them every 15 seconds.
- */
-function useDaemonState(agentIds: readonly string[], workspaceIds: readonly string[]): DaemonState {
-  const readState = useRpc(threadStateRpc);
-  const query = useQuery({
-    queryKey: ["streams", "thread-state", agentIds, workspaceIds],
-    queryFn: () => readState({ agentIds: [...agentIds], workspaceIds: [...workspaceIds] }),
-    refetchInterval: 15_000,
-    enabled: agentIds.length > 0,
-  });
-  return query.data ?? EMPTY_STATE;
 }
 
 function ThreadRow(props: {
@@ -143,25 +108,7 @@ export function ThreadsPanel({ theme, layout, params, navigation, workspaceId }:
     parentAgentId: agent.parentAgentId,
     labels: agent.labels,
   }));
-  const where = (agent: Parameters<typeof isThreadOf>[0]) => coordinator !== null && isThreadOf(agent, coordinator);
-  const byWorkspace = useAgents({ where, groupBy: (agent) => agent.workspaceId });
-  const state = useDaemonState(
-    byWorkspace.flatMap((group) => group.items.map((item) => item.id)),
-    byWorkspace.map((group) => group.key),
-  );
-  const pullRequests = state.pullRequests;
-  const groups = useAgents({
-    where,
-    orderBy: ["lastActivityAt", "desc"],
-    groupBy: (agent) =>
-      groupOf(
-        state.awaitingPermission[agent.id] ? { ...agent, attentionReason: "permission" } : agent,
-        pullRequests[agent.workspaceId] ?? null,
-        Date.now(),
-      ),
-  });
-  const ordered = [...groups].sort((a, b) => GROUPS.indexOf(a.key as Group) - GROUPS.indexOf(b.key as Group));
-  const total = groups.reduce((sum, group) => sum + group.items.length, 0);
+  const { ordered, total, pullRequests } = useStreamThreads(coordinator);
   const files = useStreamFiles(coordinator?.labels[STREAM_LABEL]);
 
   if (!coordinator) return <View style={styles.screen} />;
@@ -219,8 +166,7 @@ export function ThreadsPanel({ theme, layout, params, navigation, workspaceId }:
           {total === 0 ? (
             <Text style={styles.empty}>No threads yet. Send work in the chat and threads appear here.</Text>
           ) : null}
-          {ordered.map(({ key, items }) => {
-            const group = key as Group;
+          {ordered.map(({ group, items }) => {
             const open = !collapsed.has(group);
             return (
               <View key={group}>

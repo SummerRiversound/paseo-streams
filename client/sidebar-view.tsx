@@ -1,0 +1,234 @@
+import {
+  type AgentRef,
+  type PluginClientContext,
+  type PluginSidebarViewProps,
+  type WorkspaceRef,
+  useAgent,
+  useRpc,
+  useWorkspace,
+  useWorkspaces,
+} from "@getpaseo/plugin/client";
+import type { PluginTheme } from "@getpaseo/plugin";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { type StreamRecord, streamsListRpc } from "../shared/rpc";
+import { GROUP_TITLES, type Group } from "../shared/status";
+import { ringColor, useStreamThreads, useWaitingCount } from "./stream-threads";
+
+type Styles = ReturnType<typeof makeStyles>;
+type Navigation = PluginSidebarViewProps["navigation"];
+
+/** Paseo's workspace indicators, in the order its own sidebar groups them. */
+const INDICATORS = ["needs_input", "failed", "attention", "running", "done"];
+
+function makeStyles(theme: PluginTheme) {
+  return {
+    list: { paddingBottom: 16 },
+    section: {
+      color: theme.colors.foregroundMuted,
+      fontSize: 11,
+      paddingHorizontal: 12,
+      paddingTop: 14,
+      paddingBottom: 4,
+    },
+    row: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, minHeight: 28, paddingHorizontal: 12 },
+    selected: { backgroundColor: theme.colors.surface2, borderRadius: 6 },
+    label: { color: theme.colors.foreground, fontSize: 12, lineHeight: 16, flex: 1 },
+    secondary: { color: theme.colors.foregroundMuted, fontSize: 11 },
+    group: { color: theme.colors.foregroundMuted, fontSize: 11, paddingLeft: 32, paddingTop: 6 },
+    dot: { width: 8, height: 8, borderRadius: 4 },
+    ring: { width: 9, height: 9, borderRadius: 5, borderWidth: 1.5 },
+    count: { color: theme.colors.statusWarning, fontSize: 11 },
+  };
+}
+
+function ThreadItem(props: {
+  reference: AgentRef;
+  group: Group;
+  theme: PluginTheme;
+  styles: Styles;
+  navigation: Navigation;
+  activeKey: string | null;
+}) {
+  const { reference, group, theme, styles, navigation, activeKey } = props;
+  const title = useAgent(reference, (agent) => agent.title ?? agent.id);
+  if (title === null) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Open thread ${title}, ${GROUP_TITLES[group]}`}
+      style={[styles.row, { paddingLeft: 40 }, activeKey === reference.key && styles.selected]}
+      onPress={() => navigation.openAgent(reference)}
+    >
+      <View style={[styles.ring, { borderColor: ringColor(theme, group) }]} />
+      <Text style={styles.label} numberOfLines={1}>
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
+function StreamItem(props: {
+  stream: StreamRecord;
+  theme: PluginTheme;
+  styles: Styles;
+  navigation: Navigation;
+  activeKey: string | null;
+}) {
+  const { stream, theme, styles, navigation, activeKey } = props;
+  const [open, setOpen] = useState(false);
+  const coordinator = useAgent(stream.coordinatorId ?? "", (agent) => ({
+    ref: agent.ref,
+    id: agent.id,
+    parentAgentId: agent.parentAgentId,
+    labels: agent.labels,
+  }));
+  const { ordered } = useStreamThreads(coordinator);
+  const waiting = ordered.find((entry) => entry.group === "waiting")?.items.length ?? 0;
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`Stream ${stream.name}${waiting ? `, ${waiting} waiting on you` : ""}`}
+        style={styles.row}
+        onPress={() => setOpen((value) => !value)}
+      >
+        <Text style={styles.secondary}>{open ? "▾" : "▸"}</Text>
+        <Text style={styles.label} numberOfLines={1}>
+          {stream.name}
+        </Text>
+        {waiting ? <Text style={styles.count}>● {waiting}</Text> : null}
+      </Pressable>
+      {open && coordinator ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Open the coordinator of ${stream.name}`}
+            style={[styles.row, { paddingLeft: 32 }, activeKey === coordinator.ref.key && styles.selected]}
+            onPress={() => navigation.openAgent(coordinator.ref)}
+          >
+            <View style={[styles.dot, { backgroundColor: theme.colors.accent }]} />
+            <Text style={styles.label}>Coordinator</Text>
+          </Pressable>
+          {ordered.map(({ group, items }) => (
+            <View key={group}>
+              <Text style={styles.group}>
+                {GROUP_TITLES[group].toUpperCase()} · {items.length}
+              </Text>
+              {items.map((reference) => (
+                <ThreadItem
+                  key={reference.key}
+                  reference={reference}
+                  group={group}
+                  theme={theme}
+                  styles={styles}
+                  navigation={navigation}
+                  activeKey={activeKey}
+                />
+              ))}
+            </View>
+          ))}
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+function WorkspaceItem(props: {
+  reference: WorkspaceRef;
+  theme: PluginTheme;
+  styles: Styles;
+  navigation: Navigation;
+  active: boolean;
+}) {
+  const { reference, theme, styles, navigation, active } = props;
+  const workspace = useWorkspace(reference, (item) => ({
+    title: item.title ?? item.name,
+    project: item.projectDisplayName,
+    indicator: item.indicator,
+  }));
+  if (!workspace) return null;
+  const color =
+    workspace.indicator === "needs_input"
+      ? theme.colors.statusWarning
+      : workspace.indicator === "failed"
+        ? theme.colors.statusDanger
+        : workspace.indicator === "running"
+          ? theme.colors.accent
+          : theme.colors.statusSuccess;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Open workspace ${workspace.title}`}
+      style={[styles.row, active && styles.selected]}
+      onPress={() => navigation.openWorkspace(reference)}
+    >
+      <View style={[styles.dot, { backgroundColor: color }]} />
+      <Text style={styles.label} numberOfLines={1}>
+        {workspace.title}
+      </Text>
+      <Text style={styles.secondary} numberOfLines={1}>
+        {workspace.project}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function makeStreamsSidebarView(client: PluginClientContext) {
+  return function StreamsSidebarView({ theme, navigation, active }: PluginSidebarViewProps) {
+    const styles = useMemo(() => makeStyles(theme), [theme]);
+    const list = useRpc(streamsListRpc);
+    const streams = useQuery({ queryKey: ["streams", "list"], queryFn: () => list({}), refetchInterval: 30_000 });
+    const waiting = useWaitingCount();
+    const workspaces = useWorkspaces({
+      where: (workspace) => !workspace.background,
+      orderBy: ["statusEnteredAt", "desc"],
+      groupBy: (workspace) => ({ key: workspace.indicator, title: workspace.indicatorLabel ?? undefined }),
+    });
+    const groups = [...workspaces].sort((a, b) => INDICATORS.indexOf(a.key) - INDICATORS.indexOf(b.key));
+    const activeKey = active.agent?.key ?? null;
+    return (
+      <ScrollView contentContainerStyle={styles.list}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`All streams${waiting ? `, ${waiting} waiting on you` : ""}`}
+          style={styles.row}
+          onPress={() => client.openScreen({ screenId: "streams" })}
+        >
+          <Text style={[styles.section, { paddingHorizontal: 0, flex: 1 }]}>STREAMS</Text>
+          {waiting ? <Text style={styles.count}>● {waiting}</Text> : null}
+        </Pressable>
+        {streams.error ? (
+          <Text style={[styles.secondary, { paddingHorizontal: 12 }]}>Could not read streams.</Text>
+        ) : null}
+        {(streams.data?.streams ?? []).map((stream) => (
+          <StreamItem
+            key={stream.name}
+            stream={stream}
+            theme={theme}
+            styles={styles}
+            navigation={navigation}
+            activeKey={activeKey}
+          />
+        ))}
+        {groups.map((group) => (
+          <View key={group.key}>
+            <Text style={styles.section}>{(group.title ?? group.key).toUpperCase()}</Text>
+            {group.items.map((reference) => (
+              <WorkspaceItem
+                key={reference.key}
+                reference={reference}
+                theme={theme}
+                styles={styles}
+                navigation={navigation}
+                active={active.workspace?.key === reference.key}
+              />
+            ))}
+          </View>
+        ))}
+      </ScrollView>
+    );
+  };
+}
