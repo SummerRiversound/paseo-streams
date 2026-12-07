@@ -4,9 +4,8 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { View } from "react-native";
 import { type StreamRecord, streamsListRpc } from "../shared/rpc";
 import { PulseDot } from "./motion";
+import { THREADS_PANEL } from "./navigate";
 import { useStreamThreads } from "./stream-threads";
-
-const THREADS_PANEL = "streams/threads";
 
 /** The Threads toggle's icon carries a dot while a thread of this stream waits on the user. */
 function threadsIcon(coordinatorId: string) {

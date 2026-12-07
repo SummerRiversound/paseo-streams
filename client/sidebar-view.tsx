@@ -17,6 +17,7 @@ import { type StreamRecord, streamsListRpc } from "../shared/rpc";
 import { GROUP_TITLES, type Group } from "../shared/status";
 import { ringColor, useStreamThreads, useWaitingCount } from "./stream-threads";
 import { Chevron, Press, PulseDot } from "./motion";
+import { openThread } from "./navigate";
 
 type Styles = ReturnType<typeof makeStyles>;
 type Navigation = PluginSidebarViewProps["navigation"];
@@ -60,36 +61,37 @@ function ThreadItem(props: {
   group: Group;
   theme: PluginTheme;
   styles: Styles;
-  navigation: Navigation;
+  onOpen: (reference: AgentRef, workspace: WorkspaceRef) => void;
   activeKey: string | null;
 }) {
-  const { reference, group, theme, styles, navigation, activeKey } = props;
-  const title = useAgent(reference, (agent) => agent.title ?? agent.id);
-  if (title === null) return null;
+  const { reference, group, theme, styles, onOpen, activeKey } = props;
+  const thread = useAgent(reference, (agent) => ({ title: agent.title ?? agent.id, workspace: agent.workspace }));
+  if (thread === null) return null;
   return (
     <Press
       hoverStyle={styles.hover}
       accessibilityRole="button"
-      accessibilityLabel={`Open thread ${title}, ${GROUP_TITLES[group]}`}
+      accessibilityLabel={`Open thread ${thread.title}, ${GROUP_TITLES[group]}`}
       style={[styles.row, { paddingLeft: 40 }, activeKey === reference.key && styles.selected]}
-      onPress={() => navigation.openAgent(reference)}
+      onPress={() => onOpen(reference, thread.workspace)}
     >
       <View style={[styles.ring, { borderColor: ringColor(theme, group) }]} />
       <Text style={styles.label} numberOfLines={1}>
-        {title}
+        {thread.title}
       </Text>
     </Press>
   );
 }
 
 function StreamItem(props: {
+  client: PluginClientContext;
   stream: StreamRecord;
   theme: PluginTheme;
   styles: Styles;
   navigation: Navigation;
   activeKey: string | null;
 }) {
-  const { stream, theme, styles, navigation, activeKey } = props;
+  const { client, stream, theme, styles, navigation, activeKey } = props;
   const [open, setOpen] = useState(false);
   // The view spans hosts, so a bare agent id does not resolve here; look up the coordinator's ref first.
   const [coordinatorRef] = useAgents({ where: (agent) => agent.id === stream.coordinatorId });
@@ -100,6 +102,18 @@ function StreamItem(props: {
     labels: agent.labels,
   }));
   const { ordered } = useStreamThreads(coordinator);
+  // Same place as the Threads panel opens it: beside the Threads list, or the thread's own worktree workspace.
+  const openThreadItem = (reference: AgentRef, workspace: WorkspaceRef) => {
+    if (stream.workspaceId && stream.coordinatorId && workspace.id === stream.workspaceId) {
+      openThread(client, undefined, {
+        threadId: reference.id,
+        threadWorkspaceId: workspace.id,
+        coordinatorId: stream.coordinatorId,
+        coordinatorWorkspaceId: stream.workspaceId,
+      });
+      navigation.openWorkspace(workspace);
+    } else navigation.openAgent(reference);
+  };
   const waiting = ordered.find((entry) => entry.group === "waiting")?.items.length ?? 0;
   return (
     <View>
@@ -141,7 +155,7 @@ function StreamItem(props: {
                   group={group}
                   theme={theme}
                   styles={styles}
-                  navigation={navigation}
+                  onOpen={openThreadItem}
                   activeKey={activeKey}
                 />
               ))}
@@ -224,6 +238,7 @@ export function makeStreamsSidebarView(client: PluginClientContext) {
         ) : null}
         {(streams.data?.streams ?? []).map((stream) => (
           <StreamItem
+            client={client}
             key={stream.name}
             stream={stream}
             theme={theme}

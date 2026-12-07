@@ -1,14 +1,11 @@
-import {
-  type PluginClientContext,
-  type PluginTimelineItemProps,
-  useAgent,
-  useWorkspaceLayout,
-} from "@getpaseo/plugin/client";
+import { type PluginClientContext, type PluginTimelineItemProps, useAgent } from "@getpaseo/plugin/client";
 import { useEffect, useRef } from "react";
 import { Animated, Easing, Text, View } from "react-native";
 import { Press } from "./motion";
 import { z } from "zod";
 import { threadFromToolCall } from "../shared/thread-calls";
+import { STREAM_LABEL } from "../shared/streams";
+import { goToStream, openThread } from "./navigate";
 
 const KIND = "stream-thread";
 const schema = z.object({
@@ -50,59 +47,56 @@ function WorkingDots({ color }: { color: string }) {
   );
 }
 
-function ThreadLine({ agentId, item, theme }: PluginTimelineItemProps<z.output<typeof schema>>) {
-  const { title, agentId: threadId, failed } = item.data;
-  const coordinatorWorkspace = useAgent(agentId, (agent) => agent.workspaceId);
-  const thread = useAgent(threadId ?? "", (agent) => ({
-    status: agent.status,
-    workspaceId: agent.workspaceId,
-    title: agent.title,
-  }));
-  const layout = useWorkspaceLayout(coordinatorWorkspace ?? "");
-  const working = thread ? thread.status === "running" || thread.status === "initializing" : !failed && !threadId;
-  const canOpen = Boolean(threadId && thread && coordinatorWorkspace && thread.workspaceId === coordinatorWorkspace);
+function makeThreadLine(client: PluginClientContext) {
+  return function ThreadLine({ agentId, item, theme }: PluginTimelineItemProps<z.output<typeof schema>>) {
+    const { title, agentId: threadId, failed } = item.data;
+    const coordinator = useAgent(agentId, (agent) => ({ workspaceId: agent.workspaceId, stream: agent.labels[STREAM_LABEL] }));
+    const thread = useAgent(threadId ?? "", (agent) => ({
+      status: agent.status,
+      workspaceId: agent.workspaceId,
+      title: agent.title,
+    }));
+    const working = thread ? thread.status === "running" || thread.status === "initializing" : !failed && !threadId;
+    const canOpen = Boolean(threadId && thread && coordinator);
 
-  const open = () => {
-    if (!threadId || !canOpen) return;
-    const state = layout.get();
-    const chatPane = state.tabs.find((tab) => tab.panelId === "paseo/agent" && tab.params.agentId === agentId)?.paneId;
-    const besidePane =
-      state.tabs.find((tab) => tab.panelId === "streams/threads")?.paneId ??
-      state.panes.find((pane) => pane.kind === "main" && pane.id !== chatPane)?.id;
-    const target = { panelId: "paseo/agent", params: { agentId: threadId } };
-    const opened = besidePane
-      ? layout.open(target, { placement: { type: "pane", paneId: besidePane } })
-      : chatPane
-        ? layout.open(target, { placement: { type: "split", paneId: chatPane, side: "right", size: 0.4 } })
-        : layout.open(target);
-    if (besidePane && opened.paneId !== besidePane) layout.move(opened.tabId, { type: "pane", paneId: besidePane });
+    const open = () => {
+      if (!threadId || !thread || !coordinator) return;
+      if (thread.workspaceId === coordinator.workspaceId) {
+        openThread(client, undefined, {
+          threadId,
+          threadWorkspaceId: thread.workspaceId,
+          coordinatorId: agentId,
+          coordinatorWorkspaceId: coordinator.workspaceId,
+        });
+      } else if (coordinator.stream) goToStream(client, coordinator.stream, { id: threadId, workspaceId: thread.workspaceId });
+    };
+
+    const color = failed || thread?.status === "error" ? theme.colors.statusDanger : theme.colors.foregroundMuted;
+    return (
+      <Press
+        accessibilityRole={canOpen ? "button" : undefined}
+        accessibilityLabel={`Thread ${thread?.title ?? title}${working ? ", working" : ""}`}
+        disabled={!canOpen}
+        onPress={open}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          alignSelf: "flex-start",
+          paddingVertical: 4,
+          paddingHorizontal: 6,
+          marginLeft: -6,
+          borderRadius: 6,
+        }}
+        hoverStyle={canOpen ? { backgroundColor: theme.colors.surface1 } : undefined}
+      >
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 14, marginRight: 6 }}>└</Text>
+        <Text style={{ color, fontSize: 14 }} numberOfLines={1}>
+          {thread?.title ?? title}
+        </Text>
+        {working ? <WorkingDots color={theme.colors.foregroundMuted} /> : null}
+      </Press>
+    );
   };
-
-  const color = failed || thread?.status === "error" ? theme.colors.statusDanger : theme.colors.foregroundMuted;
-  return (
-    <Press
-      accessibilityRole={canOpen ? "button" : undefined}
-      accessibilityLabel={`Thread ${thread?.title ?? title}${working ? ", working" : ""}`}
-      disabled={!canOpen}
-      onPress={open}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        alignSelf: "flex-start",
-        paddingVertical: 4,
-        paddingHorizontal: 6,
-        marginLeft: -6,
-        borderRadius: 6,
-      }}
-      hoverStyle={canOpen ? { backgroundColor: theme.colors.surface1 } : undefined}
-    >
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 14, marginRight: 6 }}>└</Text>
-      <Text style={{ color, fontSize: 14 }} numberOfLines={1}>
-        {thread?.title ?? title}
-      </Text>
-      {working ? <WorkingDots color={theme.colors.foregroundMuted} /> : null}
-    </Press>
-  );
 }
 
 /** Replaces a coordinator's create_agent tool call for a stream thread with a live thread line. */
@@ -115,5 +109,5 @@ export function addThreadLines(client: PluginClientContext) {
       return thread ? { items: [{ type: "plugin", kind: KIND, version: 1, data: { ...thread } }] } : undefined;
     },
   });
-  client.addTimelineRenderer({ kind: KIND, version: 1, schema, Component: ThreadLine });
+  client.addTimelineRenderer({ kind: KIND, version: 1, schema, Component: makeThreadLine(client) });
 }

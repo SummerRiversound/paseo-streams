@@ -159,3 +159,8 @@ test("instructions longer than the limit are cut at the limit", () => {
   const result = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), instructionsOf({ storefront: long }));
   assert.equal(result?.appendSystemPrompt?.[0], `Stream instructions:\n${"x".repeat(INSTRUCTIONS_LIMIT)}`);
 });
+
+test("another coordinator of the same stream name is not a thread", () => {
+  const earlier = { id: "old", parentAgentId: null, labels: { [STREAM_LABEL]: "storefront", [ROLE_LABEL]: "coordinator" } };
+  assert.equal(isThreadOf(earlier, coordinator), false);
+});

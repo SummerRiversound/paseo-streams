@@ -29,16 +29,52 @@ export interface PullRequestLike {
   reviewDecision?: "pending" | "approved" | "changes_requested" | null;
 }
 
-export function groupOf(thread: ThreadState, pr: PullRequestLike | null, now: number): Group {
-  if (pr?.isMerged) return "resolved";
-  if (thread.status === "error" || thread.attentionReason === "error" || thread.attentionReason === "permission") {
-    return "waiting";
-  }
+/** Agent metadata key for the user's Mark resolved / Reopen choice from the thread menu. */
+export const RESOLUTION_KEY = "streams.resolution";
+export type Resolution = "resolved" | "open";
+
+export function resolutionOf(metadata: Readonly<Record<string, unknown>>): Resolution | null {
+  const value = metadata[RESOLUTION_KEY];
+  return value === "resolved" || value === "open" ? value : null;
+}
+
+export function isWaiting(thread: Pick<ThreadState, "status" | "attentionReason">): boolean {
+  return thread.status === "error" || thread.attentionReason === "error" || thread.attentionReason === "permission";
+}
+
+/**
+ * A thread marked resolved stays there; a reopened one skips the automatic moves to Resolved
+ * (merged pull request, a quiet week), as Claude Projects' Reopen does.
+ */
+export function groupOf(thread: ThreadState, pr: PullRequestLike | null, now: number, resolution: Resolution | null = null): Group {
+  if (resolution === "resolved") return "resolved";
+  const auto = resolution !== "open";
+  if (auto && pr?.isMerged) return "resolved";
+  if (isWaiting(thread)) return "waiting";
   if (thread.status === "running" || thread.status === "initializing") return "working";
   // shortcut: Paseo reports no auto-merge or merge-queue state, so "landing" means approved and open.
   const open = pr !== null && pr.state.toUpperCase() === "OPEN" && !pr.isDraft;
   if (open && pr.reviewDecision === "approved") return "landing";
   if (open) return "ready";
-  if (now - Date.parse(thread.lastActivityAt) > STALE_AFTER_MS) return "resolved";
+  if (auto && now - Date.parse(thread.lastActivityAt) > STALE_AFTER_MS) return "resolved";
   return "idle";
+}
+
+/** The waiting thread after `current` in list order, wrapping around; null when no other thread waits. */
+export function nextWaiting(waitingIds: readonly string[], current: string): string | null {
+  const others = waitingIds.filter((id) => id !== current);
+  if (others.length === 0) return null;
+  const index = waitingIds.indexOf(current);
+  return index === -1 ? others[0] : (waitingIds.slice(index + 1).find((id) => id !== current) ?? others[0]);
+}
+
+export function ago(ms: number): string {
+  const minutes = Math.max(0, Math.round(ms / 60_000));
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60 * 24) return `${Math.round(minutes / 60)}h`;
+  return `${Math.round(minutes / (60 * 24))}d`;
+}
+
+export function stateLine(group: Group, sinceMs: number): string {
+  return `${GROUP_TITLES[group]} · ${ago(sinceMs)}`;
 }

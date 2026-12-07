@@ -9,7 +9,8 @@ export interface AgentLike {
 
 /** A thread is any agent tagged with the coordinator's stream, or a subagent it started untagged. */
 export function isThreadOf(agent: AgentLike, coordinator: AgentLike): boolean {
-  if (agent.id === coordinator.id) return false;
+  // A stream made again under an earlier stream's name finds that stream's coordinator by its label too.
+  if (agent.id === coordinator.id || isCoordinator(agent.labels)) return false;
   const stream = coordinator.labels[STREAM_LABEL];
   return (stream !== undefined && agent.labels[STREAM_LABEL] === stream) || agent.parentAgentId === coordinator.id;
 }

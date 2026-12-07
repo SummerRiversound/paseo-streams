@@ -3,11 +3,13 @@ import { join } from "node:path";
 import { STREAMS_ROOT, listStreamFiles, listStreams, readStream, updateStream } from "./server/folders";
 import { threadState } from "./server/state";
 import { createStream, listStreamRecords } from "./server/streams";
+import { streamThreads } from "./server/threads";
 import {
   streamCreateRpc,
   streamFilesRpc,
   streamReadRpc,
   streamUpdateRpc,
+  streamThreadsRpc,
   streamsListRpc,
   threadStateRpc,
 } from "./shared/rpc";
@@ -19,6 +21,7 @@ export default function contribute(server: PluginServerContext) {
   );
   server.handle(threadStateRpc, threadState);
   server.handle(streamsListRpc, listStreamRecords);
+  server.handle(streamThreadsRpc, streamThreads);
   server.handle(streamCreateRpc, createStream);
   server.handle(streamFilesRpc, async ({ name }) => ({
     folder: join(STREAMS_ROOT, name),
