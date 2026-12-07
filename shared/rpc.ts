@@ -18,3 +18,30 @@ export const threadStateRpc = defineRpc({
     awaitingPermission: z.record(z.string(), z.boolean()),
   }),
 });
+
+/** stream.json in each stream folder. */
+export const streamRecord = z.object({
+  name: z.string(),
+  goal: z.string(),
+  repos: z.array(z.string()),
+  createdAt: z.string(),
+  workspaceId: z.string().optional(),
+  coordinatorId: z.string().optional(),
+});
+export type StreamRecord = z.infer<typeof streamRecord>;
+
+export const streamsListRpc = defineRpc({
+  name: "streams.list",
+  input: z.object({}),
+  output: z.object({ streams: z.array(streamRecord) }),
+});
+
+export const streamCreateRpc = defineRpc({
+  name: "streams.create",
+  input: z.object({
+    name: z.string().min(1).max(64),
+    goal: z.string().max(500),
+    repos: z.array(z.string().min(1)).max(20),
+  }),
+  output: streamRecord,
+});

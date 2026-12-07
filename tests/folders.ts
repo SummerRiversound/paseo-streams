@@ -1,0 +1,55 @@
+/// <reference types="node" />
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { createStreamFolder, listStreams, readStream, removeStreamFolder } from "../server/folders";
+
+const root = () => mkdtempSync(join(tmpdir(), "streams-"));
+const repo = (base: string) => {
+  const dir = join(base, "repo");
+  mkdirSync(dir);
+  return dir;
+};
+
+test("a created stream is listed and read back with its goal, repositories and instructions", () => {
+  const base = root();
+  const repoDir = repo(base);
+  createStreamFolder(base, { name: "storefront", goal: "Keep checkout fast", repos: [repoDir] });
+  writeFileSync(join(base, "storefront", "INSTRUCTIONS.md"), "Target main.");
+  const [stream] = listStreams(base);
+  assert.equal(stream?.name, "storefront");
+  assert.deepEqual(stream?.repos, [repoDir]);
+  assert.deepEqual(readStream(base, "storefront"), { goal: "Keep checkout fast", repos: [repoDir], instructions: "Target main." });
+});
+
+test("creating refuses an existing folder, a bad name, or a repository that is not a directory", () => {
+  const base = root();
+  createStreamFolder(base, { name: "storefront", goal: "", repos: [] });
+  assert.throws(() => createStreamFolder(base, { name: "storefront", goal: "", repos: [] }), /already exists/);
+  assert.throws(() => createStreamFolder(base, { name: "../escape", goal: "", repos: [] }), /name/);
+  assert.throws(() => createStreamFolder(base, { name: "billing", goal: "", repos: [join(base, "missing")] }), /not a directory/);
+  assert.equal(existsSync(join(base, "billing")), false);
+  assert.throws(() => createStreamFolder(base, { name: "relative", goal: "", repos: ["code/shop"] }), /absolute/);
+});
+
+test("folders without a valid stream.json are skipped, and a stream without one reads as null", () => {
+  const base = root();
+  mkdirSync(join(base, "loose"));
+  mkdirSync(join(base, "broken"));
+  writeFileSync(join(base, "broken", "stream.json"), "{not json");
+  createStreamFolder(base, { name: "ok", goal: "", repos: [] });
+  assert.deepEqual(listStreams(base).map((stream) => stream.name), ["ok"]);
+  assert.equal(readStream(base, "loose"), null);
+  assert.deepEqual(listStreams(join(base, "absent")), []);
+});
+
+test("removing a stream folder only removes the folder it was asked to", () => {
+  const base = root();
+  createStreamFolder(base, { name: "a", goal: "", repos: [] });
+  createStreamFolder(base, { name: "b", goal: "", repos: [] });
+  removeStreamFolder(base, "a");
+  assert.deepEqual(listStreams(base).map((stream) => stream.name), ["b"]);
+  assert.match(readFileSync(join(base, "b", "stream.json"), "utf8"), /"name": "b"/);
+});

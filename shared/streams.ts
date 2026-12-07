@@ -18,15 +18,33 @@ export function isCoordinator(labels: Readonly<Record<string, string>>): boolean
   return labels[ROLE_LABEL] === "coordinator" && Boolean(labels[STREAM_LABEL]);
 }
 
-export function coordinatorInstructions(stream: string): string {
-  return [
+export function coordinatorInstructions(stream: string, goal: string, repos: readonly string[]): string {
+  const lines = [
     `You are the coordinator of the stream "${stream}". The user sends you a stream of related work in this one conversation.`,
+  ];
+  if (goal) lines.push(`The stream's goal: ${goal}`);
+  lines.push(
     "- Answer quick questions yourself, here.",
     "- Hand each piece of real work to a thread: create a new agent with the Paseo create_agent tool, one agent per task, and say which thread got it.",
     `- Every thread you create carries the label {"${STREAM_LABEL}": "${stream}"} (create_agent labels) and keeps notifyOnFinish on, so its report comes back to you.`,
     "- Send follow-ups on a task to the thread already doing it instead of starting a new one.",
     "- When a thread reports back, tell the user in one or two sentences what finished, what is blocked, and what needs them.",
-  ].join("\n");
+  );
+  if (repos.length > 0) {
+    lines.push(
+      "The stream's repositories:",
+      ...repos.map((repo) => `  - ${repo}`),
+      "- For work that changes code in one of them, first create a worktree workspace with the Paseo create_workspace tool (isolation \"worktree\", path set to that repository), then create the thread there with create_agent and that workspaceId.",
+    );
+  }
+  return lines.join("\n");
+}
+
+/** What a stream folder holds for its agents: stream.json's goal and repositories, and INSTRUCTIONS.md. */
+export interface StreamFiles {
+  goal: string;
+  repos: string[];
+  instructions: string | null;
 }
 
 /** Claude Projects caps project instructions at 16,000 characters; the same cap keeps prompts bounded. */
@@ -43,13 +61,14 @@ export function isStreamName(name: string): boolean {
  */
 export function streamOpen<R extends { labels: Readonly<Record<string, string>>; appendSystemPrompt?: string[] }>(
   request: R,
-  readInstructions: (stream: string) => string | null,
+  readStream: (stream: string) => StreamFiles | null,
 ): R | undefined {
   const stream = request.labels[STREAM_LABEL];
   if (stream === undefined || !isStreamName(stream)) return undefined;
+  const files = readStream(stream);
   const added: string[] = [];
-  if (isCoordinator(request.labels)) added.push(coordinatorInstructions(stream));
-  const instructions = readInstructions(stream)?.trim().slice(0, INSTRUCTIONS_LIMIT);
+  if (isCoordinator(request.labels)) added.push(coordinatorInstructions(stream, files?.goal ?? "", files?.repos ?? []));
+  const instructions = files?.instructions?.trim().slice(0, INSTRUCTIONS_LIMIT);
   if (instructions) added.push(`Stream instructions:\n${instructions}`);
   if (added.length === 0) return undefined;
   return { ...request, appendSystemPrompt: [...(request.appendSystemPrompt ?? []), ...added] };

@@ -1,0 +1,234 @@
+import {
+  type PluginClientContext,
+  type PluginScreenProps,
+  useAgents,
+  useRpc,
+} from "@getpaseo/plugin/client";
+import type { PluginTheme } from "@getpaseo/plugin";
+import { Icon, Modal, TextInput } from "@getpaseo/plugin/client/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { type StreamRecord, streamCreateRpc, streamsListRpc } from "../shared/rpc";
+import { ROLE_LABEL, STREAM_LABEL } from "../shared/streams";
+
+type Styles = ReturnType<typeof makeStyles>;
+type OpenStream = (stream: StreamRecord) => void;
+
+function makeStyles(theme: PluginTheme, compact: boolean) {
+  return {
+    screen: { flex: 1, backgroundColor: theme.colors.surface0 },
+    body: { padding: compact ? 16 : 32, gap: 20, maxWidth: 1100, width: "100%" as const, alignSelf: "center" as const },
+    header: { flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const },
+    title: { color: theme.colors.foreground, fontSize: compact ? 22 : 26, fontWeight: "600" as const },
+    grid: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 12 },
+    card: {
+      width: compact ? ("100%" as const) : ("31.8%" as const),
+      minHeight: 120,
+      padding: 16,
+      gap: 6,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface1,
+    },
+    newCard: { borderStyle: "dashed" as const, backgroundColor: "transparent", alignItems: "center" as const, justifyContent: "center" as const },
+    name: { color: theme.colors.foreground, fontSize: 16, fontWeight: "600" as const },
+    goal: { color: theme.colors.foregroundMuted, fontSize: 13 },
+    meta: { color: theme.colors.foregroundMuted, fontSize: 12, marginTop: "auto" as const },
+    button: {
+      minHeight: 36,
+      paddingHorizontal: 14,
+      borderRadius: 8,
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      gap: 6,
+      backgroundColor: theme.colors.accent,
+    },
+    buttonText: { color: theme.colors.accentForeground, fontSize: 14, fontWeight: "600" as const },
+    secondary: { backgroundColor: theme.colors.surface2 },
+    secondaryText: { color: theme.colors.foreground },
+    label: { color: theme.colors.foreground, fontSize: 14, fontWeight: "600" as const },
+    hint: { color: theme.colors.foregroundMuted, fontSize: 12 },
+    error: { color: theme.colors.statusDanger, fontSize: 13 },
+    muted: { color: theme.colors.foregroundMuted, fontSize: 14 },
+    actions: { flexDirection: "row" as const, justifyContent: "flex-end" as const, gap: 8 },
+    input: {
+      minHeight: 40,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface1,
+      fontSize: 14,
+    },
+  };
+}
+
+function StreamCard({ stream, styles, onOpen }: { stream: StreamRecord; styles: Styles; onOpen: OpenStream }) {
+  const threads = useAgents({
+    where: (agent) => agent.labels[STREAM_LABEL] === stream.name && agent.labels[ROLE_LABEL] !== "coordinator",
+  });
+  const working = useAgents({
+    where: (agent) =>
+      agent.labels[STREAM_LABEL] === stream.name && agent.labels[ROLE_LABEL] !== "coordinator" && agent.status === "running",
+  });
+  const openable = Boolean(stream.workspaceId && stream.coordinatorId);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Open stream ${stream.name}`}
+      accessibilityState={{ disabled: !openable }}
+      disabled={!openable}
+      style={styles.card}
+      onPress={() => onOpen(stream)}
+    >
+      <Text style={styles.name} numberOfLines={1}>
+        {stream.name}
+      </Text>
+      {stream.goal ? (
+        <Text style={styles.goal} numberOfLines={2}>
+          {stream.goal}
+        </Text>
+      ) : null}
+      <Text style={styles.meta}>
+        {openable
+          ? `${threads.length} ${threads.length === 1 ? "thread" : "threads"}${working.length ? ` · ${working.length} working` : ""}`
+          : "No coordinator recorded in stream.json"}
+      </Text>
+    </Pressable>
+  );
+}
+
+function NewStreamDialog(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  styles: Styles;
+  theme: PluginTheme;
+  onCreated: OpenStream;
+}) {
+  const { open, onOpenChange, styles, theme, onCreated } = props;
+  const [name, setName] = useState("");
+  const [goal, setGoal] = useState("");
+  const [repos, setRepos] = useState("");
+  const create = useRpc(streamCreateRpc);
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: () => create({ name, goal, repos: repos.split("\n").map((line) => line.trim()).filter(Boolean) }),
+    onSuccess: async (stream) => {
+      await queryClient.invalidateQueries({ queryKey: ["streams", "list"] });
+      onOpenChange(false);
+      setName("");
+      setGoal("");
+      setRepos("");
+      onCreated(stream);
+    },
+  });
+  return (
+    <Modal title="New stream" open={open} onOpenChange={onOpenChange}>
+      <Modal.Content>
+        <Text style={styles.label}>Name</Text>
+        <TextInput
+          value={name}
+          onChangeText={setName}
+          placeholder="storefront"
+          autoCapitalize="none"
+          style={styles.input}
+          accessibilityLabel="Name"
+        />
+        <Text style={styles.hint}>Letters, digits, ".", "_" or "-". It becomes the folder ~/Streams/{name || "<name>"}.</Text>
+        <Text style={styles.label}>What do you want to work on? (optional)</Text>
+        <TextInput
+          value={goal}
+          onChangeText={setGoal}
+          placeholder="Hold p95 API latency under 200 ms"
+          style={styles.input}
+          accessibilityLabel="What do you want to work on?"
+        />
+        <Text style={styles.label}>Repositories (optional)</Text>
+        <TextInput
+          value={repos}
+          onChangeText={setRepos}
+          placeholder={"/Users/you/code/shop\n/Users/you/code/api"}
+          multiline
+          autoCapitalize="none"
+          style={[styles.input, { minHeight: 72, textAlignVertical: "top" }]}
+          accessibilityLabel="Repositories, one absolute path per line"
+        />
+        <Text style={styles.hint}>One absolute path per line. Threads that change code work in a worktree of these.</Text>
+        {mutation.error ? <Text style={styles.error}>{mutation.error.message}</Text> : null}
+        <View style={styles.actions}>
+          <Pressable accessibilityRole="button" style={[styles.button, styles.secondary]} onPress={() => onOpenChange(false)}>
+            <Text style={[styles.buttonText, styles.secondaryText]}>Cancel</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !name.trim() || mutation.isPending }}
+            disabled={!name.trim() || mutation.isPending}
+            style={[styles.button, (!name.trim() || mutation.isPending) && { opacity: 0.5 }]}
+            onPress={() => mutation.mutate()}
+          >
+            <Text style={styles.buttonText}>{mutation.isPending ? "Creating…" : "Create stream"}</Text>
+          </Pressable>
+        </View>
+      </Modal.Content>
+    </Modal>
+  );
+}
+
+export function makeStreamsScreen(client: PluginClientContext) {
+  return function StreamsScreen({ theme, layout, navigation }: PluginScreenProps) {
+    const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
+    const [dialogOpen, setDialogOpen] = useState(false);
+    const list = useRpc(streamsListRpc);
+    const query = useQuery({ queryKey: ["streams", "list"], queryFn: () => list({}) });
+
+    const openStream: OpenStream = (stream) => {
+      if (!stream.workspaceId || !stream.coordinatorId) return;
+      const workspaceLayout = client.workspaceLayout(stream.workspaceId);
+      const chat = workspaceLayout.open({ panelId: "paseo/agent", params: { agentId: stream.coordinatorId } });
+      workspaceLayout.open(
+        { panelId: "threads", params: { agentId: stream.coordinatorId } },
+        { placement: chat.paneId ? { type: "split", paneId: chat.paneId, side: "right", size: 0.4 } : undefined },
+      );
+      navigation?.openWorkspace({ workspaceId: stream.workspaceId });
+    };
+
+    return (
+      <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Streams</Text>
+          <Pressable accessibilityRole="button" style={styles.button} onPress={() => setDialogOpen(true)}>
+            <Icon name="Plus" size={16} color={theme.colors.accentForeground} />
+            <Text style={styles.buttonText}>New stream</Text>
+          </Pressable>
+        </View>
+        {query.isPending ? <Text style={styles.muted}>Loading streams…</Text> : null}
+        {query.error ? <Text style={styles.error}>Could not read streams: {query.error.message}</Text> : null}
+        {query.data ? (
+          <View style={styles.grid}>
+            {query.data.streams.map((stream) => (
+              <StreamCard key={stream.name} stream={stream} styles={styles} onOpen={openStream} />
+            ))}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="New stream"
+              style={[styles.card, styles.newCard]}
+              onPress={() => setDialogOpen(true)}
+            >
+              <Text style={styles.muted}>+ New stream</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        <NewStreamDialog
+          open={dialogOpen}
+          onOpenChange={setDialogOpen}
+          styles={styles}
+          theme={theme}
+          onCreated={openStream}
+        />
+      </ScrollView>
+    );
+  };
+}
