@@ -27,6 +27,9 @@ export async function createStream(
       config: { provider: `claude/${model.id}`, modeId: "auto" },
       cwd: join(STREAMS_ROOT, record.name),
       title: `${record.name} · coordinator`,
+      // Like a Claude project, a stream's agents stay out of Paseo's lists, tabs and notifications;
+      // threads inherit it, Streams shows them and server/notify.ts sends their notifications.
+      background: true,
       labels: { [STREAM_LABEL]: record.name, [ROLE_LABEL]: "coordinator" },
     });
     const workspaceId = coordinator.workspaceId ?? (await coordinator.refresh())?.agent.workspaceId;

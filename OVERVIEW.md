@@ -14,8 +14,9 @@ Streams lets one coordinator chat run a stream of related work. You send tasks t
 - **Archiving.** Archiving a stream archives its coordinator, its threads and the workspaces that hold only them, and moves its folder to `~/Streams/.archived`.
 - **Artifacts and Context.** Documents threads wrote appear as cards at the top of the panel. The Context tab lists the files you added and the files threads wrote; pressing one opens it in Paseo's file view.
 - **Suggested threads.** When the work is not clear yet, the coordinator suggests threads instead of starting them. With the Generative UI plugin installed, the suggestions show as a card with a Start button per thread; without it, as a numbered list.
+- **Notifications.** Streams notifies you when the coordinator replies, when a thread stops with an error and when a thread waits for your answer, unless you are looking at that agent. Mute them under Settings → Notifications.
 - **Waiting count.** The Streams sidebar row shows how many threads wait on you: a pending permission or an error.
-- **Sidebar view.** Choose **Streams** under Settings → Sidebar to see each stream with its coordinator and threads by state, above your other workspaces. Workspaces of stream coordinators and threads show only under their stream there; Paseo's default sidebar still lists them.
+- **Sidebar view.** Choose **Streams** under Settings → Sidebar to see each stream with its coordinator and threads by state, above your other workspaces.
 
 ## How it works
 
@@ -26,7 +27,7 @@ Each stream is a folder, `~/Streams/<name>`, holding:
 - `MEMORY.md`: notes every agent of the stream reads when it opens and adds to when asked to remember something.
 - `artifacts/` for documents threads write, and `context/` for files you add.
 
-The coordinator is a Claude agent in its own workspace, in auto mode, on Paseo's default Claude model. Threads are ordinary Paseo agents carrying the stream's label. For work that changes code in one of the stream's repositories, the coordinator first creates a worktree workspace in that repository and starts the thread there. Threads report back to the coordinator when they finish.
+The coordinator is a Claude agent in its own workspace, in auto mode, on Paseo's default Claude model. Threads are Paseo agents carrying the stream's label. Like a Claude project's sessions, a stream's coordinator and threads are background agents: they stay out of Paseo's workspace lists, tabs and notifications and show in Streams instead, while Paseo search still finds them. For work that changes code in one of the stream's repositories, the coordinator first creates a worktree workspace in that repository and starts the thread there. Threads report back to the coordinator when they finish.
 
 ## Setup
 
