@@ -1,8 +1,9 @@
-import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
+import { type PluginClientContext, type PluginSidebarItemProps, useTranslation } from "@getpaseo/plugin/client";
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { Text, View } from "react-native";
 import { PulseDot } from "./client/motion";
 import { makeHeaderButtons } from "./client/header";
+import { messages } from "./client/i18n";
 import { streamPane } from "./client/navigate";
 import { StreamSettingsScreen } from "./client/settings-screen";
 import { makeThreadChrome } from "./client/thread-chrome";
@@ -14,10 +15,11 @@ import { makeThreadsPanel } from "./client/threads";
 
 function StreamsItem({ currentScreen, openScreen, theme }: PluginSidebarItemProps) {
   const waiting = useWaitingCount();
+  const { t } = useTranslation(messages);
   return (
     <SidebarRow
       icon="Waves"
-      label="Streams"
+      label={t("streams")}
       active={currentScreen?.screenId === "streams"}
       onPress={() => openScreen({ screenId: "streams" })}
       trailing={
@@ -36,21 +38,21 @@ export default function contribute(client: PluginClientContext) {
   const headers = makeHeaderButtons(client);
   void headers.sync();
   const timer = setInterval(() => void headers.sync(), 30_000);
-  client.addScreen({ id: "streams", title: "Streams", Component: makeStreamsScreen(client, headers.sync) });
-  client.addScreen({ id: "settings", title: "Stream settings", Component: StreamSettingsScreen });
-  client.addSidebarHeaderItem({ id: "streams", title: "Streams", Component: StreamsItem });
+  client.addScreen({ id: "streams", title: messages.message("streams"), Component: makeStreamsScreen(client, headers.sync) });
+  client.addScreen({ id: "settings", title: messages.message("streamSettings"), Component: StreamSettingsScreen });
+  client.addSidebarHeaderItem({ id: "streams", title: messages.message("streams"), Component: StreamsItem });
   client.addSidebarView({
     id: "streams",
-    title: "Streams",
-    description: "Streams with their threads by state, then your workspaces.",
+    title: messages.message("streams"),
+    description: messages.message("sidebarViewDescription"),
     Component: makeStreamsSidebarView(client),
   });
   addThreadLines(client);
   const disposeThreadChrome = makeThreadChrome(client);
-  client.addAgentPanel({ id: "threads", title: "Threads", icon: "ListTree", Component: makeThreadsPanel(client) });
+  client.addAgentPanel({ id: "threads", title: messages.message("threads"), icon: "ListTree", Component: makeThreadsPanel(client) });
   client.addCommandCenterItem({
     id: "open-threads",
-    title: "Open stream threads",
+    title: messages.message("openStreamThreads"),
     icon: "ListTree",
     context: "agent",
     onSelect({ workspaceLayout, agent }) {

@@ -1,9 +1,11 @@
-import { type PluginButtonIconProps, type PluginClientContext, useAgent } from "@getpaseo/plugin/client";
+import { type PluginButtonIconProps, type PluginClientContext, useAgent, useTranslation } from "@getpaseo/plugin/client";
 import type { PluginButton, PluginButtonRegistration } from "@getpaseo/plugin/client";
+import type { PluginText } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { View } from "react-native";
 import { type StreamRecord, streamsListRpc } from "../shared/rpc";
 import { PulseDot } from "./motion";
+import { messages } from "./i18n";
 import { THREADS_PANEL } from "./navigate";
 import { useStreamThreads } from "./stream-threads";
 
@@ -16,12 +18,13 @@ function threadsIcon(coordinatorId: string) {
       labels: agent.labels,
     }));
     const { ordered } = useStreamThreads(coordinator);
+    const { t } = useTranslation(messages);
     const waiting = ordered.some((entry) => entry.group === "waiting");
     return (
       <View>
         <Icon name="ListTree" size={size} color={color} />
         {waiting ? (
-          <View accessibilityLabel="A thread waits on you" style={{ position: "absolute", top: -2, right: -3 }}>
+          <View accessibilityLabel={t("header.waitingDot")} style={{ position: "absolute", top: -2, right: -3 }}>
             <PulseDot color={theme.colors.accent} size={7} />
           </View>
         ) : null}
@@ -60,10 +63,10 @@ export function toggleThreads(
   else layout.open(target);
 }
 
-function menuButton(client: PluginClientContext, stream: StreamRecord, all: StreamRecord[]): PluginButton {
+function menuButton(client: PluginClientContext, stream: StreamRecord, all: StreamRecord[]): PluginButton<PluginText> {
   const others = all.filter((other) => other.name !== stream.name && other.workspaceId && other.coordinatorId);
   return {
-    title: `Stream ${stream.name}`,
+    title: messages.message("header.streamMenu", { name: stream.name }),
     icon: "Waves",
     label: stream.name,
     behavior: {
@@ -72,14 +75,14 @@ function menuButton(client: PluginClientContext, stream: StreamRecord, all: Stre
         {
           kind: "item",
           id: "all",
-          title: "All streams",
+          title: messages.message("allStreams"),
           icon: "LayoutGrid",
           behavior: { kind: "action", onPress: () => client.openScreen({ screenId: "streams" }) },
         },
         {
           kind: "item",
           id: "settings",
-          title: "Stream settings",
+          title: messages.message("streamSettings"),
           icon: "Settings",
           behavior: {
             kind: "action",
@@ -108,7 +111,7 @@ function menuButton(client: PluginClientContext, stream: StreamRecord, all: Stre
  * stream menu. `sync` adds them for new streams and removes them for streams that are gone.
  */
 export function makeHeaderButtons(client: PluginClientContext) {
-  const registered = new Map<string, { threads: PluginButtonRegistration; menu: PluginButtonRegistration }>();
+  const registered = new Map<string, { threads: PluginButtonRegistration<PluginText>; menu: PluginButtonRegistration<PluginText> }>();
 
   async function sync() {
     const { streams } = await client.rpc(streamsListRpc, {});
@@ -128,7 +131,7 @@ export function makeHeaderButtons(client: PluginClientContext) {
           id: "threads",
           workspaceId,
           button: {
-            title: "Threads",
+            title: messages.message("threads"),
             icon: threadsIcon(coordinatorId),
             behavior: { kind: "action", onPress: () => toggleThreads(client, { workspaceId, coordinatorId }) },
           },

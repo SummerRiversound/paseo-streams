@@ -1,4 +1,4 @@
-import { useRpc, useWorkspaceLayout } from "@getpaseo/plugin/client";
+import { useRpc, useTranslation, useWorkspaceLayout } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -7,6 +7,8 @@ import { ScrollView, Text, View } from "react-native";
 import { type StreamFile, streamFilesRpc } from "../shared/rpc";
 import { ARTIFACTS_DIR, CONTEXT_DIR } from "../shared/streams";
 import { Press } from "./motion";
+import { messages } from "./i18n";
+import { agoParts } from "../shared/status";
 
 type Styles = ReturnType<typeof makeStyles>;
 
@@ -50,11 +52,12 @@ function makeStyles(theme: PluginTheme) {
   };
 }
 
-function ago(iso: string): string {
-  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
-  if (minutes < 60) return `${minutes}m`;
-  if (minutes < 60 * 24) return `${Math.round(minutes / 60)}h`;
-  return `${Math.round(minutes / (60 * 24))}d`;
+function useAge() {
+  const { t } = useTranslation(messages);
+  return (iso: string) => {
+    const age = agoParts(Date.now() - Date.parse(iso));
+    return t(`age.${age.unit}`, { n: age.n });
+  };
 }
 
 export function useStreamFiles(stream: string | undefined) {
@@ -86,6 +89,8 @@ export function ArtifactsRow({
 }) {
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const openFile = useOpenFile(workspaceId);
+  const { t } = useTranslation(messages);
+  const ago = useAge();
   const [open, setOpen] = useState(true);
   if (files.length === 0) return null;
   return (
@@ -93,11 +98,11 @@ export function ArtifactsRow({
       <Press
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={`Artifacts, ${files.length}`}
+        accessibilityLabel={t("files.artifactsLabel", { count: files.length })}
         onPress={() => setOpen((value) => !value)}
       >
         <Text style={styles.section}>
-          Artifacts · {files.length} {open ? "⌄" : "›"}
+          {t("files.artifacts", { count: files.length })} {open ? "⌄" : "›"}
         </Text>
       </Press>
       {open ? (
@@ -106,7 +111,7 @@ export function ArtifactsRow({
             <Press
               key={file.path}
               accessibilityRole="button"
-              accessibilityLabel={`Open ${file.name}`}
+              accessibilityLabel={t("files.open", { name: file.name })}
               style={styles.card}
               hoverStyle={styles.cardHover}
               onPress={() => openFile(file)}
@@ -160,13 +165,15 @@ function FileRows({
   styles: Styles;
   onOpen: (file: StreamFile) => void;
 }) {
+  const { t } = useTranslation(messages);
+  const ago = useAge();
   return (
     <>
       {files.map((file) => (
         <Press
           key={file.path}
           accessibilityRole="button"
-          accessibilityLabel={file.isDirectory ? `Folder ${file.name}` : `Open ${file.name}`}
+          accessibilityLabel={file.isDirectory ? t("files.folder", { name: file.name }) : t("files.open", { name: file.name })}
           disabled={file.isDirectory}
           style={styles.row}
           hoverStyle={styles.rowHover}
@@ -192,21 +199,18 @@ export function ContextTab(props: {
   const { folder, context, artifacts, theme, workspaceId } = props;
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const openFile = useOpenFile(workspaceId);
+  const { t } = useTranslation(messages);
   return (
     <View>
-      <Text style={styles.section}>Added · {context.length}</Text>
+      <Text style={styles.section}>{t("files.added", { count: context.length })}</Text>
       {context.length === 0 ? (
-        <Text style={styles.hint}>
-          Put files or folders for this stream in {folder}/{CONTEXT_DIR}.
-        </Text>
+        <Text style={styles.hint}>{t("files.addedHint", { path: `${folder}/${CONTEXT_DIR}` })}</Text>
       ) : (
         <FileRows files={context} styles={styles} onOpen={openFile} />
       )}
-      <Text style={[styles.section, { marginTop: 20 }]}>From threads · {artifacts.length}</Text>
+      <Text style={[styles.section, { marginTop: 20 }]}>{t("files.fromThreads", { count: artifacts.length })}</Text>
       {artifacts.length === 0 ? (
-        <Text style={styles.hint}>
-          Documents threads write land in {folder}/{ARTIFACTS_DIR}.
-        </Text>
+        <Text style={styles.hint}>{t("files.fromThreadsHint", { path: `${folder}/${ARTIFACTS_DIR}` })}</Text>
       ) : (
         <FileRows files={artifacts} styles={styles} onOpen={openFile} />
       )}

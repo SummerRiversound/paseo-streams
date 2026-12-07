@@ -6,6 +6,7 @@ import {
   useAgent,
   useAgents,
   useRpc,
+  useTranslation,
   useWorkspace,
   useWorkspaces,
 } from "@getpaseo/plugin/client";
@@ -14,11 +15,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { type StreamRecord, streamsListRpc } from "../shared/rpc";
-import { GROUP_TITLES, type Group } from "../shared/status";
+import type { Group } from "../shared/status";
 import { STREAM_LABEL } from "../shared/streams";
 import { ringColor, useStreamThreads, useWaitingCount } from "./stream-threads";
 import { Chevron, Press, PulseDot } from "./motion";
 import { openThread } from "./navigate";
+import { messages } from "./i18n";
 
 type Styles = ReturnType<typeof makeStyles>;
 type Navigation = PluginSidebarViewProps["navigation"];
@@ -66,13 +68,14 @@ function ThreadItem(props: {
   activeKey: string | null;
 }) {
   const { reference, group, theme, styles, onOpen, activeKey } = props;
+  const { t } = useTranslation(messages);
   const thread = useAgent(reference, (agent) => ({ title: agent.title ?? agent.id, workspace: agent.workspace }));
   if (thread === null) return null;
   return (
     <Press
       hoverStyle={styles.hover}
       accessibilityRole="button"
-      accessibilityLabel={`Open thread ${thread.title}, ${GROUP_TITLES[group]}`}
+      accessibilityLabel={t("sidebar.openThread", { title: thread.title, group: t(`group.${group}`) })}
       style={[styles.row, { paddingLeft: 40 }, activeKey === reference.key && styles.selected]}
       onPress={() => onOpen(reference, thread.workspace)}
     >
@@ -93,6 +96,7 @@ function StreamItem(props: {
   activeKey: string | null;
 }) {
   const { client, stream, theme, styles, navigation, activeKey } = props;
+  const { t } = useTranslation(messages);
   const [open, setOpen] = useState(false);
   // The view spans hosts, so a bare agent id does not resolve here; look up the coordinator's ref first.
   const [coordinatorRef] = useAgents({ where: (agent) => agent.id === stream.coordinatorId });
@@ -122,7 +126,7 @@ function StreamItem(props: {
         hoverStyle={styles.hover}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={`Stream ${stream.name}${waiting ? `, ${waiting} waiting on you` : ""}`}
+        accessibilityLabel={waiting ? t("sidebar.streamWaiting", { name: stream.name, count: waiting }) : t("sidebar.stream", { name: stream.name })}
         style={styles.row}
         onPress={() => setOpen((value) => !value)}
       >
@@ -137,17 +141,17 @@ function StreamItem(props: {
           <Press
             hoverStyle={styles.hover}
             accessibilityRole="button"
-            accessibilityLabel={`Open the coordinator of ${stream.name}`}
+            accessibilityLabel={t("sidebar.openCoordinator", { name: stream.name })}
             style={[styles.row, { paddingLeft: 32 }, activeKey === coordinator.ref.key && styles.selected]}
             onPress={() => navigation.openAgent(coordinator.ref)}
           >
             <View style={[styles.dot, { backgroundColor: theme.colors.accent }]} />
-            <Text style={styles.label}>Coordinator</Text>
+            <Text style={styles.label}>{t("coordinator")}</Text>
           </Press>
           {ordered.map(({ group, items }) => (
             <View key={group}>
               <Text style={styles.group}>
-                {GROUP_TITLES[group].toUpperCase()} · {items.length}
+                {t(`group.${group}`).toUpperCase()} · {items.length}
               </Text>
               {items.map((reference) => (
                 <ThreadItem
@@ -176,6 +180,7 @@ function WorkspaceItem(props: {
   active: boolean;
 }) {
   const { reference, theme, styles, navigation, active } = props;
+  const { t } = useTranslation(messages);
   const workspace = useWorkspace(reference, (item) => ({
     title: item.title ?? item.name,
     project: item.projectDisplayName,
@@ -194,7 +199,7 @@ function WorkspaceItem(props: {
     <Press
       hoverStyle={styles.hover}
       accessibilityRole="button"
-      accessibilityLabel={`Open workspace ${workspace.title}`}
+      accessibilityLabel={t("sidebar.openWorkspace", { name: workspace.title ?? "" })}
       style={[styles.row, active && styles.selected]}
       onPress={() => navigation.openWorkspace(reference)}
     >
@@ -212,6 +217,7 @@ function WorkspaceItem(props: {
 export function makeStreamsSidebarView(client: PluginClientContext) {
   return function StreamsSidebarView({ theme, navigation, active }: PluginSidebarViewProps) {
     const styles = useMemo(() => makeStyles(theme), [theme]);
+    const { t } = useTranslation(messages);
     const list = useRpc(streamsListRpc);
     const streams = useQuery({ queryKey: ["streams", "list"], queryFn: () => list({}), refetchInterval: 30_000 });
     const waiting = useWaitingCount();
@@ -234,15 +240,15 @@ export function makeStreamsSidebarView(client: PluginClientContext) {
         <Press
           hoverStyle={styles.hover}
           accessibilityRole="button"
-          accessibilityLabel={`All streams${waiting ? `, ${waiting} waiting on you` : ""}`}
+          accessibilityLabel={waiting ? t("sidebar.allStreamsWaiting", { count: waiting }) : t("sidebar.allStreamsLabel")}
           style={styles.row}
           onPress={() => client.openScreen({ screenId: "streams" })}
         >
-          <Text style={[styles.section, { paddingHorizontal: 0, flex: 1 }]}>STREAMS</Text>
+          <Text style={[styles.section, { paddingHorizontal: 0, flex: 1 }]}>{t("streams").toUpperCase()}</Text>
           {waiting ? <WaitingBadge count={waiting} theme={theme} styles={styles} /> : null}
         </Press>
         {streams.error ? (
-          <Text style={[styles.secondary, { paddingHorizontal: 12 }]}>Could not read streams.</Text>
+          <Text style={[styles.secondary, { paddingHorizontal: 12 }]}>{t("sidebar.readError")}</Text>
         ) : null}
         {(streams.data?.streams ?? []).map((stream) => (
           <StreamItem

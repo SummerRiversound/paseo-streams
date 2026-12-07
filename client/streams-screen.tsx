@@ -1,4 +1,4 @@
-import { type PluginClientContext, type PluginScreenProps, useAgents, useRpc } from "@getpaseo/plugin/client";
+import { type PluginClientContext, type PluginScreenProps, useAgents, useRpc, useTranslation } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, Modal, TextInput } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -8,6 +8,7 @@ import { type StreamRecord, streamCreateRpc, streamsListRpc } from "../shared/rp
 import { ROLE_LABEL, STREAM_LABEL } from "../shared/streams";
 import { openThread, showStream } from "./navigate";
 import { Press } from "./motion";
+import { messages } from "./i18n";
 
 type Styles = ReturnType<typeof makeStyles>;
 type OpenStream = (stream: StreamRecord) => void;
@@ -64,6 +65,7 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
       borderWidth: 1,
       borderColor: theme.colors.border,
       backgroundColor: theme.colors.surface1,
+      color: theme.colors.foreground,
       fontSize: 14,
     },
   };
@@ -79,11 +81,13 @@ function StreamCard({ stream, styles, onOpen }: { stream: StreamRecord; styles: 
       agent.labels[ROLE_LABEL] !== "coordinator" &&
       agent.status === "running",
   });
+  const { t } = useTranslation(messages);
   const openable = Boolean(stream.workspaceId && stream.coordinatorId);
+  const count = t("screen.cardThreads", { count: threads.length });
   return (
     <Press
       accessibilityRole="button"
-      accessibilityLabel={`Open stream ${stream.name}`}
+      accessibilityLabel={t("screen.openStream", { name: stream.name })}
       accessibilityState={{ disabled: !openable }}
       disabled={!openable}
       style={styles.card}
@@ -100,8 +104,10 @@ function StreamCard({ stream, styles, onOpen }: { stream: StreamRecord; styles: 
       ) : null}
       <Text style={styles.meta}>
         {openable
-          ? `${threads.length} ${threads.length === 1 ? "thread" : "threads"}${working.length ? ` · ${working.length} working` : ""}`
-          : "No coordinator recorded in stream.json"}
+          ? working.length
+            ? t("screen.cardWorking", { threads: count, count: working.length })
+            : count
+          : t("screen.noCoordinator")}
       </Text>
     </Press>
   );
@@ -116,6 +122,9 @@ function NewStreamDialog(props: {
   onStreamsChanged: () => void;
 }) {
   const { open, onOpenChange, styles, theme, onCreated, onStreamsChanged } = props;
+  const { t } = useTranslation(messages);
+  // The example text is muted so it does not read as a value next to typed text (styles.input sets that colour).
+  const placeholderTextColor = theme.colors.foregroundMuted;
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
   const [repos, setRepos] = useState("");
@@ -142,41 +151,40 @@ function NewStreamDialog(props: {
     },
   });
   return (
-    <Modal title="New stream" open={open} onOpenChange={onOpenChange}>
+    <Modal title={t("newStream")} open={open} onOpenChange={onOpenChange}>
       <Modal.Content>
-        <Text style={styles.label}>Name</Text>
+        <Text style={styles.label}>{t("screen.name")}</Text>
         <TextInput
           value={name}
           onChangeText={setName}
           placeholder="storefront"
+          placeholderTextColor={placeholderTextColor}
           autoCapitalize="none"
           style={styles.input}
-          accessibilityLabel="Name"
+          accessibilityLabel={t("screen.name")}
         />
-        <Text style={styles.hint}>
-          Letters, digits, ".", "_" or "-". It becomes the folder ~/Streams/{name || "<name>"}.
-        </Text>
-        <Text style={styles.label}>What do you want to work on? (optional)</Text>
+        <Text style={styles.hint}>{t("screen.nameHint", { name: name || "<name>" })}</Text>
+        <Text style={styles.label}>{t("screen.goal")}</Text>
         <TextInput
           value={goal}
           onChangeText={setGoal}
-          placeholder="Hold p95 API latency under 200 ms"
+          placeholder={t("screen.goalPlaceholder")}
+          placeholderTextColor={placeholderTextColor}
           style={styles.input}
-          accessibilityLabel="What do you want to work on?"
+          accessibilityLabel={t("screen.goalLabel")}
         />
-        <Text style={styles.label}>Repositories (optional)</Text>
+        <Text style={styles.label}>{t("screen.repos")}</Text>
         <TextInput
           value={repos}
           onChangeText={setRepos}
           placeholder={"/Users/you/code/shop\n/Users/you/code/api"}
+          placeholderTextColor={placeholderTextColor}
           multiline
           autoCapitalize="none"
           style={[styles.input, { minHeight: 72, textAlignVertical: "top" }]}
-          accessibilityLabel="Repositories, one absolute path per line"
+          accessibilityLabel={t("screen.reposLabel")}
         />
-        <Text style={styles.hint}>
-          One absolute path per line. Threads that change code work in a worktree of these.
-        </Text>
+        <Text style={styles.hint}>{t("screen.reposHint")}</Text>
         {mutation.error ? <Text style={styles.error}>{mutation.error.message}</Text> : null}
         <View style={styles.actions}>
           <Press
@@ -184,7 +192,7 @@ function NewStreamDialog(props: {
             style={[styles.button, styles.secondary]}
             onPress={() => onOpenChange(false)}
           >
-            <Text style={[styles.buttonText, styles.secondaryText]}>Cancel</Text>
+            <Text style={[styles.buttonText, styles.secondaryText]}>{t("cancel")}</Text>
           </Press>
           <Press
             accessibilityRole="button"
@@ -193,7 +201,7 @@ function NewStreamDialog(props: {
             style={[styles.button, (!name.trim() || mutation.isPending) && { opacity: 0.5 }]}
             onPress={() => mutation.mutate()}
           >
-            <Text style={styles.buttonText}>{mutation.isPending ? "Creating…" : "Create stream"}</Text>
+            <Text style={styles.buttonText}>{mutation.isPending ? t("screen.creating") : t("screen.create")}</Text>
           </Press>
         </View>
       </Modal.Content>
@@ -204,6 +212,7 @@ function NewStreamDialog(props: {
 export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged: () => void) {
   return function StreamsScreen({ theme, layout, navigation, params }: PluginScreenProps) {
     const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
+    const { t } = useTranslation(messages);
     const [dialogOpen, setDialogOpen] = useState(false);
     const list = useRpc(streamsListRpc);
     const query = useQuery({ queryKey: ["streams", "list"], queryFn: () => list({}) });
@@ -236,14 +245,14 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
         <View style={styles.header}>
-          <Text style={styles.title}>Streams</Text>
+          <Text style={styles.title}>{t("streams")}</Text>
           <Press accessibilityRole="button" style={styles.button} onPress={() => setDialogOpen(true)}>
             <Icon name="Plus" size={16} color={theme.colors.accentForeground} />
-            <Text style={styles.buttonText}>New stream</Text>
+            <Text style={styles.buttonText}>{t("newStream")}</Text>
           </Press>
         </View>
-        {query.isPending ? <Text style={styles.muted}>Loading streams…</Text> : null}
-        {query.error ? <Text style={styles.error}>Could not read streams: {query.error.message}</Text> : null}
+        {query.isPending ? <Text style={styles.muted}>{t("screen.loadingStreams")}</Text> : null}
+        {query.error ? <Text style={styles.error}>{t("screen.readError", { message: query.error.message })}</Text> : null}
         {query.data ? (
           <View style={styles.grid}>
             {query.data.streams.map((stream) => (
@@ -251,11 +260,11 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
             ))}
             <Press
               accessibilityRole="button"
-              accessibilityLabel="New stream"
+              accessibilityLabel={t("newStream")}
               style={[styles.card, styles.newCard]}
               onPress={() => setDialogOpen(true)}
             >
-              <Text style={styles.muted}>+ New stream</Text>
+              <Text style={styles.muted}>{t("newStreamCard")}</Text>
             </Press>
           </View>
         ) : null}

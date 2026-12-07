@@ -2,15 +2,6 @@
 export const GROUPS = ["ready", "waiting", "working", "landing", "idle", "resolved"] as const;
 export type Group = (typeof GROUPS)[number];
 
-export const GROUP_TITLES: Record<Group, string> = {
-  ready: "Ready for review",
-  waiting: "Waiting on you",
-  working: "Working",
-  landing: "Landing",
-  idle: "Idle",
-  resolved: "Resolved",
-};
-
 /** Claude Projects resolves a thread after a week with no activity. */
 export const STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -68,13 +59,12 @@ export function nextWaiting(waitingIds: readonly string[], current: string): str
   return index === -1 ? others[0] : (waitingIds.slice(index + 1).find((id) => id !== current) ?? others[0]);
 }
 
-export function ago(ms: number): string {
-  const minutes = Math.max(0, Math.round(ms / 60_000));
-  if (minutes < 60) return `${minutes}m`;
-  if (minutes < 60 * 24) return `${Math.round(minutes / 60)}h`;
-  return `${Math.round(minutes / (60 * 24))}d`;
-}
+export type AgeUnit = "m" | "h" | "d";
 
-export function stateLine(group: Group, sinceMs: number): string {
-  return `${GROUP_TITLES[group]} · ${ago(sinceMs)}`;
+/** Elapsed time as one number and unit (minutes, hours, days); the client words it per language. */
+export function agoParts(ms: number): { n: number; unit: AgeUnit } {
+  const minutes = Math.max(0, Math.round(ms / 60_000));
+  if (minutes < 60) return { n: minutes, unit: "m" };
+  if (minutes < 60 * 24) return { n: Math.round(minutes / 60), unit: "h" };
+  return { n: Math.round(minutes / (60 * 24)), unit: "d" };
 }
