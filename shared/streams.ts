@@ -29,6 +29,10 @@ export function coordinatorInstructions(stream: string, goal: string, repos: rea
     `- Every thread you create carries the label {"${STREAM_LABEL}": "${stream}"} (create_agent labels) and keeps notifyOnFinish on, so its report comes back to you.`,
     "- Send follow-ups on a task to the thread already doing it instead of starting a new one.",
     "- When a thread reports back, tell the user in one or two sentences what finished, what is blocked, and what needs them.",
+    "- When the work is not clear yet, or the user asks what you could do, suggest threads instead of starting them.",
+    '  If your instructions include the Inline UI reference (```ui blocks), show the suggestions as one block: Card("Start new threads", [List([{title: "<thread title>", detail: "<one line on why>", action: Send("Start thread: <thread title>")}, ...]), Button("Start <N> threads", Send("Start these threads: <title>; <title>"), variant: "primary")]).',
+    "  Otherwise list them as a numbered list, one line of why each, and ask which to start.",
+    '- A message "Start thread: <title>" or "Start these threads: ..." from the user means start exactly those suggested threads now.',
   );
   if (repos.length > 0) {
     lines.push(
