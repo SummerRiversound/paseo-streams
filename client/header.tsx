@@ -1,0 +1,146 @@
+import { type PluginButtonIconProps, type PluginClientContext, useAgent } from "@getpaseo/plugin/client";
+import type { PluginButton, PluginButtonRegistration } from "@getpaseo/plugin/client";
+import { Icon } from "@getpaseo/plugin/client/ui";
+import { View } from "react-native";
+import { type StreamRecord, streamsListRpc } from "../shared/rpc";
+import { useStreamThreads } from "./stream-threads";
+
+const THREADS_PANEL = "streams/threads";
+
+/** The Threads toggle's icon carries a dot while a thread of this stream waits on the user. */
+function threadsIcon(coordinatorId: string) {
+  return function ThreadsIcon({ size, color, theme }: PluginButtonIconProps) {
+    const coordinator = useAgent(coordinatorId, (agent) => ({
+      id: agent.id,
+      parentAgentId: agent.parentAgentId,
+      labels: agent.labels,
+    }));
+    const { ordered } = useStreamThreads(coordinator);
+    const waiting = ordered.some((entry) => entry.group === "waiting");
+    return (
+      <View>
+        <Icon name="ListTree" size={size} color={color} />
+        {waiting ? (
+          <View
+            accessibilityLabel="A thread waits on you"
+            style={{
+              position: "absolute",
+              top: -2,
+              right: -3,
+              width: 7,
+              height: 7,
+              borderRadius: 4,
+              backgroundColor: theme.colors.accent,
+            }}
+          />
+        ) : null}
+      </View>
+    );
+  };
+}
+
+/** Opens the Threads panel to the right of the coordinator chat, or closes it when it is open. */
+export function toggleThreads(
+  client: PluginClientContext,
+  stream: Required<Pick<StreamRecord, "workspaceId" | "coordinatorId">>,
+) {
+  const layout = client.workspaceLayout(stream.workspaceId);
+  const state = layout.get();
+  const open = state.tabs.find((tab) => tab.panelId === THREADS_PANEL);
+  if (open) {
+    layout.close(open.id);
+    return;
+  }
+  const chat = state.tabs.find((tab) => tab.panelId === "paseo/agent" && tab.params.agentId === stream.coordinatorId);
+  const pane = chat?.paneId ?? state.focusedPaneId;
+  layout.open(
+    { panelId: "threads", params: { agentId: stream.coordinatorId } },
+    pane ? { placement: { type: "split", paneId: pane, side: "right", size: 0.4 } } : undefined,
+  );
+}
+
+function menuButton(client: PluginClientContext, stream: StreamRecord, all: StreamRecord[]): PluginButton {
+  const others = all.filter((other) => other.name !== stream.name && other.workspaceId && other.coordinatorId);
+  return {
+    title: `Stream ${stream.name}`,
+    icon: "Waves",
+    label: stream.name,
+    behavior: {
+      kind: "menu",
+      items: [
+        {
+          kind: "item",
+          id: "all",
+          title: "All streams",
+          icon: "LayoutGrid",
+          behavior: { kind: "action", onPress: () => client.openScreen({ screenId: "streams" }) },
+        },
+        ...(others.length ? [{ kind: "separator" as const, id: "switch" }] : []),
+        // Button ids match ^[a-z][a-z0-9-]*$, so stream names (which may hold "_" or ".") cannot be used in them.
+        ...others.map((other, index) => ({
+          kind: "item" as const,
+          id: `open-stream-${index}`,
+          title: other.name,
+          icon: "Waves",
+          behavior: {
+            kind: "action" as const,
+            onPress: () => client.openScreen({ screenId: "streams", params: { open: other.name } }),
+          },
+        })),
+      ],
+    },
+  };
+}
+
+/**
+ * Header buttons live per workspace, so each stream's coordinator workspace gets a Threads toggle and a
+ * stream menu. `sync` adds them for new streams and removes them for streams that are gone.
+ */
+export function makeHeaderButtons(client: PluginClientContext) {
+  const registered = new Map<string, { threads: PluginButtonRegistration; menu: PluginButtonRegistration }>();
+
+  async function sync() {
+    const { streams } = await client.rpc(streamsListRpc, {});
+    const live = new Set<string>();
+    for (const stream of streams) {
+      const { workspaceId, coordinatorId } = stream;
+      if (!workspaceId || !coordinatorId) continue;
+      live.add(workspaceId);
+      const menu = menuButton(client, stream, streams);
+      const existing = registered.get(workspaceId);
+      if (existing) {
+        existing.menu.update(menu);
+        continue;
+      }
+      registered.set(workspaceId, {
+        threads: client.addHeaderButton({
+          id: "threads",
+          workspaceId,
+          button: {
+            title: "Threads",
+            icon: threadsIcon(coordinatorId),
+            behavior: { kind: "action", onPress: () => toggleThreads(client, { workspaceId, coordinatorId }) },
+          },
+        }),
+        menu: client.addHeaderButton({ id: "stream", workspaceId, button: menu }),
+      });
+    }
+    for (const [workspaceId, buttons] of registered) {
+      if (live.has(workspaceId)) continue;
+      buttons.threads.remove();
+      buttons.menu.remove();
+      registered.delete(workspaceId);
+    }
+  }
+
+  return {
+    sync: () => sync().catch((error) => console.error("Streams: could not update header buttons", error)),
+    dispose: () => {
+      for (const buttons of registered.values()) {
+        buttons.threads.remove();
+        buttons.menu.remove();
+      }
+      registered.clear();
+    },
+  };
+}
