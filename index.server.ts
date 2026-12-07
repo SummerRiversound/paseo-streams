@@ -1,9 +1,16 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { join } from "node:path";
-import { STREAMS_ROOT, listStreamFiles, readStream } from "./server/folders";
+import { STREAMS_ROOT, listStreamFiles, listStreams, readStream, updateStream } from "./server/folders";
 import { threadState } from "./server/state";
 import { createStream, listStreamRecords } from "./server/streams";
-import { streamCreateRpc, streamFilesRpc, streamsListRpc, threadStateRpc } from "./shared/rpc";
+import {
+  streamCreateRpc,
+  streamFilesRpc,
+  streamReadRpc,
+  streamUpdateRpc,
+  streamsListRpc,
+  threadStateRpc,
+} from "./shared/rpc";
 import { streamOpen } from "./shared/streams";
 
 export default function contribute(server: PluginServerContext) {
@@ -17,5 +24,15 @@ export default function contribute(server: PluginServerContext) {
     folder: join(STREAMS_ROOT, name),
     ...listStreamFiles(STREAMS_ROOT, name),
   }));
+  server.handle(streamReadRpc, async ({ name }) => {
+    const record = listStreams(STREAMS_ROOT).find((stream) => stream.name === name);
+    const files = readStream(STREAMS_ROOT, name);
+    if (!record || !files) throw new Error(`Stream "${name}" does not exist.`);
+    return { record, folder: files.folder, instructions: files.instructions, memory: files.memory };
+  });
+  server.handle(streamUpdateRpc, async ({ name, ...patch }) => {
+    updateStream(STREAMS_ROOT, name, patch);
+    return { ok: true as const };
+  });
   return () => {};
 }

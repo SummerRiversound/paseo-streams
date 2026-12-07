@@ -18,11 +18,17 @@ export function isCoordinator(labels: Readonly<Record<string, string>>): boolean
   return labels[ROLE_LABEL] === "coordinator" && Boolean(labels[STREAM_LABEL]);
 }
 
-export function coordinatorInstructions(stream: string, goal: string, repos: readonly string[]): string {
+export function coordinatorInstructions(
+  stream: string,
+  goal: string,
+  repos: readonly string[],
+  threadModel: string | null = null,
+): string {
   const lines = [
     `You are the coordinator of the stream "${stream}". The user sends you a stream of related work in this one conversation.`,
   ];
   if (goal) lines.push(`The stream's goal: ${goal}`);
+  if (threadModel) lines.push(`- Create threads with the provider "${threadModel}" unless the user asks for another model.`);
   lines.push(
     "- Answer quick questions yourself, here.",
     "- Hand each piece of real work to a thread: create a new agent with the Paseo create_agent tool, one agent per task, and say which thread got it.",
@@ -52,6 +58,7 @@ export interface StreamFiles {
   memory: string | null;
   memoryPath: string;
   folder: string;
+  threadModel: string | null;
 }
 
 export const ARTIFACTS_DIR = "artifacts";
@@ -94,7 +101,7 @@ export function streamOpen<R extends { labels: Readonly<Record<string, string>>;
   if (stream === undefined || !isStreamName(stream)) return undefined;
   const files = readStream(stream);
   const added: string[] = [];
-  if (isCoordinator(request.labels)) added.push(coordinatorInstructions(stream, files?.goal ?? "", files?.repos ?? []));
+  if (isCoordinator(request.labels)) added.push(coordinatorInstructions(stream, files?.goal ?? "", files?.repos ?? [], files?.threadModel ?? null));
   const instructions = files?.instructions?.trim().slice(0, INSTRUCTIONS_LIMIT);
   if (instructions) added.push(`Stream instructions:\n${instructions}`);
   if (files) added.push(memoryBlock(files), filesBlock(files));

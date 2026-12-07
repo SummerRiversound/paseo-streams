@@ -3,7 +3,7 @@ import { mkdirSync, openSync, readFileSync, readSync, closeSync, readdirSync, rm
 import { homedir } from "node:os";
 import { extname, isAbsolute, join } from "node:path";
 import { type StreamFile, type StreamRecord, streamRecord } from "../shared/rpc";
-import { ARTIFACTS_DIR, CONTEXT_DIR, type StreamFiles, isStreamName } from "../shared/streams";
+import { ARTIFACTS_DIR, CONTEXT_DIR, INSTRUCTIONS_LIMIT, type StreamFiles, isStreamName } from "../shared/streams";
 
 // shortcut: every stream lives in ~/Streams/<name>; add a root setting when someone needs another place.
 export const STREAMS_ROOT = join(homedir(), "Streams");
@@ -40,6 +40,7 @@ export function readStream(root: string, name: string): StreamFiles | null {
     memory: readText(memoryPath),
     memoryPath,
     folder: join(root, name),
+    threadModel: record.threadModel ?? null,
   };
 }
 
@@ -58,15 +59,19 @@ export function listStreams(root: string): StreamRecord[] {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+function checkRepos(repos: readonly string[]): void {
+  for (const repo of repos) {
+    if (!isAbsolute(repo)) throw new Error(`Repository "${repo}" must be an absolute path.`);
+    if (!statSync(repo, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`Repository "${repo}" is not a directory.`);
+  }
+}
+
 export function createStreamFolder(
   root: string,
   input: { name: string; goal: string; repos: string[] },
 ): StreamRecord {
   if (!isStreamName(input.name)) throw new Error(`Stream name "${input.name}" must be letters, digits, ".", "_" or "-".`);
-  for (const repo of input.repos) {
-    if (!isAbsolute(repo)) throw new Error(`Repository "${repo}" must be an absolute path.`);
-    if (!statSync(repo, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`Repository "${repo}" is not a directory.`);
-  }
+  checkRepos(input.repos);
   mkdirSync(root, { recursive: true });
   try {
     mkdirSync(join(root, input.name));
@@ -83,6 +88,37 @@ export function createStreamFolder(
 
 export function writeRecord(root: string, record: StreamRecord): void {
   writeFileSync(join(root, record.name, "stream.json"), `${JSON.stringify(record, null, 2)}\n`);
+}
+
+export interface StreamPatch {
+  goal?: string;
+  repos?: string[];
+  threadModel?: string | null;
+  instructions?: string;
+  memory?: string;
+}
+
+/** Validates the whole patch before writing any file, so a refused update changes nothing. */
+export function updateStream(root: string, name: string, patch: StreamPatch): void {
+  if (!isStreamName(name)) throw new Error(`Stream name "${name}" is not a plain name.`);
+  const record = readRecord(root, name);
+  if (!record) throw new Error(`Stream "${name}" does not exist.`);
+  if (patch.repos) checkRepos(patch.repos);
+  for (const [label, text] of [["Instructions", patch.instructions], ["Memory", patch.memory]] as const) {
+    if (text !== undefined && text.length > INSTRUCTIONS_LIMIT) {
+      throw new Error(`${label} must be at most 16,000 characters.`);
+    }
+  }
+  const next: StreamRecord = { ...record };
+  if (patch.goal !== undefined) next.goal = patch.goal.trim();
+  if (patch.repos !== undefined) next.repos = patch.repos;
+  if (patch.threadModel !== undefined) {
+    if (patch.threadModel) next.threadModel = patch.threadModel;
+    else delete next.threadModel;
+  }
+  writeRecord(root, next);
+  if (patch.instructions !== undefined) writeFileSync(join(root, name, "INSTRUCTIONS.md"), patch.instructions);
+  if (patch.memory !== undefined) writeFileSync(join(root, name, "MEMORY.md"), patch.memory);
 }
 
 /** Undo for a create that failed after its folder was made; never called on an existing stream. */
