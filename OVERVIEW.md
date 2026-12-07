@@ -14,7 +14,7 @@ Streams lets one coordinator chat run a stream of related work. You send tasks t
 - **Artifacts and Context.** Documents threads wrote appear as cards at the top of the panel. The Context tab lists the files you added and the files threads wrote; pressing one opens it in Paseo's file view.
 - **Suggested threads.** When the work is not clear yet, the coordinator suggests threads instead of starting them. With the Generative UI plugin installed, the suggestions show as a card with a Start button per thread; without it, as a numbered list.
 - **Waiting count.** The Streams sidebar row shows how many threads wait on you: a pending permission or an error.
-- **Sidebar view.** Choose **Streams** under Settings → Sidebar to see each stream with its coordinator and threads by state, above your workspaces.
+- **Sidebar view.** Choose **Streams** under Settings → Sidebar to see each stream with its coordinator and threads by state, above your other workspaces. Workspaces of stream coordinators and threads show only under their stream there; Paseo's default sidebar still lists them.
 
 ## How it works
 
