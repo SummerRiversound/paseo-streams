@@ -55,6 +55,7 @@ const files = (over: Partial<StreamFiles> = {}): StreamFiles => ({
   repos: [],
   memory: null,
   memoryPath: MEMORY_PATH,
+  folder: "/streams/storefront",
   ...over,
 });
 const noInstructions = () => files();
@@ -84,7 +85,7 @@ test("every agent of a stream gets the stream instructions, the coordinator incl
   const thread = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), read);
   assert.equal(thread?.appendSystemPrompt?.[0], "Stream instructions:\nTarget the develop branch.");
   const coord = streamOpen(openRequest(coordinator.labels), read);
-  assert.equal(coord?.appendSystemPrompt?.length, 3);
+  assert.equal(coord?.appendSystemPrompt?.length, 4);
   assert.match(coord?.appendSystemPrompt?.[1] ?? "", /Target the develop branch/);
 });
 
@@ -105,6 +106,13 @@ test("every agent of a stream reads the shared memory and learns where to add to
   assert.match(block ?? "", /Checkout API owner is the payments team/);
   assert.match(block ?? "", /\/streams\/storefront\/MEMORY\.md/);
   assert.match(block ?? "", /append one short line/);
+});
+
+test("every agent of a stream learns where to save documents and where the added files are", () => {
+  const blocks = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), noInstructions)?.appendSystemPrompt ?? [];
+  const block = blocks.find((text) => text.includes("artifacts")) ?? "";
+  assert.match(block, /\/streams\/storefront\/artifacts/);
+  assert.match(block, /\/streams\/storefront\/context/);
 });
 
 test("a stream with no memory yet still tells agents where to write the first note", () => {

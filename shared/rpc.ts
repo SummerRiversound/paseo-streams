@@ -45,3 +45,18 @@ export const streamCreateRpc = defineRpc({
   }),
   output: streamRecord,
 });
+
+const streamFile = z.object({
+  name: z.string(),
+  path: z.string(),
+  isDirectory: z.boolean(),
+  modifiedAt: z.string(),
+  preview: z.string().nullable(),
+});
+export type StreamFile = z.infer<typeof streamFile>;
+
+export const streamFilesRpc = defineRpc({
+  name: "streams.files",
+  input: z.object({ name: z.string() }),
+  output: z.object({ folder: z.string(), artifacts: z.array(streamFile), context: z.array(streamFile) }),
+});

@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createStreamFolder, listStreams, readStream, removeStreamFolder } from "../server/folders";
+import { createStreamFolder, listStreamFiles, listStreams, readStream, removeStreamFolder } from "../server/folders";
+import { utimesSync } from "node:fs";
 
 const root = () => mkdtempSync(join(tmpdir(), "streams-"));
 const repo = (base: string) => {
@@ -28,6 +29,7 @@ test("a created stream is listed and read back with its goal, repositories and i
     instructions: "Target main.",
     memory: "- Owner: payments\n",
     memoryPath: join(base, "storefront", "MEMORY.md"),
+    folder: join(base, "storefront"),
   });
 });
 
@@ -59,4 +61,39 @@ test("removing a stream folder only removes the folder it was asked to", () => {
   removeStreamFolder(base, "a");
   assert.deepEqual(listStreams(base).map((stream) => stream.name), ["b"]);
   assert.match(readFileSync(join(base, "b", "stream.json"), "utf8"), /"name": "b"/);
+});
+
+test("a new stream has empty artifacts and context folders", () => {
+  const base = root();
+  createStreamFolder(base, { name: "s", goal: "", repos: [] });
+  assert.deepEqual(listStreamFiles(base, "s"), { artifacts: [], context: [] });
+});
+
+test("artifacts list newest first with a text preview, context lists files and folders", () => {
+  const base = root();
+  createStreamFolder(base, { name: "s", goal: "", repos: [] });
+  const artifacts = join(base, "s", "artifacts");
+  writeFileSync(join(artifacts, "old.md"), "# Old report\nbody");
+  writeFileSync(join(artifacts, "new.md"), "# New report\n" + "x".repeat(2000));
+  writeFileSync(join(artifacts, "chart.png"), "binary");
+  utimesSync(join(artifacts, "old.md"), new Date("2026-01-01"), new Date("2026-01-01"));
+  utimesSync(join(artifacts, "chart.png"), new Date("2026-01-02"), new Date("2026-01-02"));
+  mkdirSync(join(base, "s", "context", "specs"));
+  writeFileSync(join(base, "s", "context", "brief.md"), "brief");
+  const files = listStreamFiles(base, "s");
+  assert.deepEqual(files.artifacts.map((file) => file.name), ["new.md", "chart.png", "old.md"]);
+  assert.equal(files.artifacts[0]?.preview?.startsWith("# New report"), true);
+  assert.equal((files.artifacts[0]?.preview?.length ?? 0) <= 400, true);
+  assert.equal(files.artifacts[1]?.preview, null);
+  assert.equal(files.artifacts[0]?.path, join(artifacts, "new.md"));
+  assert.deepEqual(
+    files.context.map((file) => [file.name, file.isDirectory]),
+    [["brief.md", false], ["specs", true]],
+  );
+});
+
+test("files of a stream that does not exist, or a bad name, read as empty or refused", () => {
+  const base = root();
+  assert.deepEqual(listStreamFiles(base, "missing"), { artifacts: [], context: [] });
+  assert.throws(() => listStreamFiles(base, "../etc"), /name/);
 });

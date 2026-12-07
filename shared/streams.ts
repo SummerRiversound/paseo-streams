@@ -47,6 +47,18 @@ export interface StreamFiles {
   instructions: string | null;
   memory: string | null;
   memoryPath: string;
+  folder: string;
+}
+
+export const ARTIFACTS_DIR = "artifacts";
+export const CONTEXT_DIR = "context";
+
+export function filesBlock(files: StreamFiles): string {
+  return [
+    `Stream files (${files.folder}):`,
+    `- Save documents you write for the user (reports, specs, plans, findings) as Markdown files in ${files.folder}/${ARTIFACTS_DIR}; they show as cards in the stream's Threads panel.`,
+    `- Files and folders the user added for this stream are in ${files.folder}/${CONTEXT_DIR}; read them when they are relevant.`,
+  ].join("\n");
 }
 
 export function memoryBlock(files: StreamFiles): string {
@@ -81,7 +93,7 @@ export function streamOpen<R extends { labels: Readonly<Record<string, string>>;
   if (isCoordinator(request.labels)) added.push(coordinatorInstructions(stream, files?.goal ?? "", files?.repos ?? []));
   const instructions = files?.instructions?.trim().slice(0, INSTRUCTIONS_LIMIT);
   if (instructions) added.push(`Stream instructions:\n${instructions}`);
-  if (files) added.push(memoryBlock(files));
+  if (files) added.push(memoryBlock(files), filesBlock(files));
   if (added.length === 0) return undefined;
   return { ...request, appendSystemPrompt: [...(request.appendSystemPrompt ?? []), ...added] };
 }
