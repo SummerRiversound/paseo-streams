@@ -73,7 +73,8 @@ test("the coordinator suggests threads as a genui card only when its prompt has 
   const added = streamOpen(openRequest(coordinator.labels), noInstructions)?.appendSystemPrompt?.[0] ?? "";
   assert.match(added, /Inline UI reference/);
   assert.match(added, /Card\("Start new threads"/);
-  assert.match(added, /Send\("Start thread: /);
+  assert.match(added, /Button\("Start", Send\("Start thread: /);
+  assert.match(added, /Skip suggested thread/);
   assert.match(added, /numbered list/);
 });
 

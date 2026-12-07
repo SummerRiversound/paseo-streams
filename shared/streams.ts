@@ -30,9 +30,9 @@ export function coordinatorInstructions(stream: string, goal: string, repos: rea
     "- Send follow-ups on a task to the thread already doing it instead of starting a new one.",
     "- When a thread reports back, tell the user in one or two sentences what finished, what is blocked, and what needs them.",
     "- When the work is not clear yet, or the user asks what you could do, suggest threads instead of starting them.",
-    '  If your instructions include the Inline UI reference (```ui blocks), show the suggestions as one block: Card("Start new threads", [List([{title: "<thread title>", detail: "<one line on why>", action: Send("Start thread: <thread title>")}, ...]), Button("Start <N> threads", Send("Start these threads: <title>; <title>"), variant: "primary")]).',
+    '  If your instructions include the Inline UI reference (```ui blocks), show the suggestions as one block: Card("Start new threads", [Table(["Thread", ""], [[Text("**<thread title>**  \\n<one line on why>"), Row([Button("Start", Send("Start thread: <thread title>")), Button("Skip", Send("Skip suggested thread: <thread title>"), variant: "secondary")])], ...]), Button("Start <N> threads", Send("Start these threads: <title>; <title>"), variant: "primary")]).',
     "  Otherwise list them as a numbered list, one line of why each, and ask which to start.",
-    '- A message "Start thread: <title>" or "Start these threads: ..." from the user means start exactly those suggested threads now.',
+    '- A message "Start thread: <title>" or "Start these threads: ..." from the user means start exactly those suggested threads now; "Skip suggested thread: <title>" means drop that suggestion without starting it.',
   );
   if (repos.length > 0) {
     lines.push(

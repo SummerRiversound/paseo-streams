@@ -1,7 +1,8 @@
 import { type AgentRef, type PluginAgentPanelProps, useAgent, useWorkspaceLayout } from "@getpaseo/plugin/client";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { ArtifactsRow, ContextTab, useStreamFiles } from "./files";
 import { GROUP_TITLES, type Group, type PullRequestLike } from "../shared/status";
 import { type DaemonState, ringColor, useStreamThreads } from "./stream-threads";
@@ -21,7 +22,21 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     main: { flex: 1, minWidth: 0 },
     title: { color: theme.colors.foreground, fontSize: 15 },
     summary: { color: theme.colors.foregroundMuted, fontSize: 13, marginTop: 2 },
-    pr: { color: theme.colors.statusSuccess, fontSize: 13, marginTop: 6 },
+    pr: { color: theme.colors.statusSuccess, fontSize: 13 },
+    branch: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, marginTop: 6 },
+    // The tree line from the status ring down to the pull request, as Claude Projects draws it.
+    tree: {
+      position: "absolute" as const,
+      left: 6,
+      top: 22,
+      bottom: 14,
+      width: 10,
+      borderLeftWidth: 1,
+      borderBottomWidth: 1,
+      borderBottomLeftRadius: 4,
+      borderColor: theme.colors.border,
+    },
+    ringDot: { width: 4, height: 4, borderRadius: 2, alignSelf: "center" as const, marginTop: 3 },
     age: { color: theme.colors.foregroundMuted, fontSize: 13 },
     empty: { color: theme.colors.foregroundMuted, fontSize: 13, marginTop: 8 },
     tabs: { flexDirection: "row" as const, gap: 18, marginBottom: 8 },
@@ -84,7 +99,8 @@ function ThreadRow(props: {
       style={styles.row}
       onPress={() => onOpen(thread.id, thread.workspaceId)}
     >
-      <View style={[styles.ring, { borderColor: ringColor(theme, group) }]} />
+      <StatusMark group={group} theme={theme} styles={styles} />
+      {pr?.number && group !== "working" ? <View style={styles.tree} /> : null}
       <View style={styles.main}>
         <Text style={styles.title} numberOfLines={1}>
           {name}
@@ -92,10 +108,29 @@ function ThreadRow(props: {
         <Text style={styles.summary} numberOfLines={1}>
           {summary}
         </Text>
-        {pr?.number && group !== "working" ? <Text style={styles.pr}>#{pr.number}</Text> : null}
+        {pr?.number && group !== "working" ? (
+          <View style={styles.branch}>
+            <Icon name="GitPullRequest" size={14} color={theme.colors.statusSuccess} />
+            <Text style={styles.pr}>#{pr.number}</Text>
+          </View>
+        ) : null}
       </View>
       <Text style={styles.age}>{ago(thread.lastActivityAt, Date.now())}</Text>
     </Pressable>
+  );
+}
+
+/** A spinner while a thread works; otherwise a ring, filled with a dot when its pull request needs you. */
+function StatusMark({ group, theme, styles }: { group: Group; theme: PluginTheme; styles: Styles }) {
+  if (group === "working")
+    return (
+      <ActivityIndicator size="small" color={theme.colors.accent} style={{ width: 14, height: 14, marginTop: 3 }} />
+    );
+  const color = ringColor(theme, group);
+  return (
+    <View style={[styles.ring, { borderColor: color }]}>
+      {group === "ready" || group === "landing" ? <View style={[styles.ringDot, { backgroundColor: color }]} /> : null}
+    </View>
   );
 }
 
@@ -110,7 +145,10 @@ export function ThreadsPanel({ theme, layout, params, navigation, workspaceId, t
       navigation?.openAgent({ agentId });
       return;
     }
-    const opened = workspaceLayout.open({ panelId: "paseo/agent", params: { agentId } }, { placement: { type: "pane", paneId: pane } });
+    const opened = workspaceLayout.open(
+      { panelId: "paseo/agent", params: { agentId } },
+      { placement: { type: "pane", paneId: pane } },
+    );
     if (opened.paneId !== pane) workspaceLayout.move(opened.tabId, { type: "pane", paneId: pane });
   };
   const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
