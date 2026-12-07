@@ -14,6 +14,7 @@ import { type StreamRecord, streamArchiveRpc, streamsListRpc } from "../shared/r
 import { Press, PulseDot } from "./motion";
 import { messages } from "./i18n";
 import { THREADS_PANEL } from "./navigate";
+import { streamTitle } from "../shared/streams";
 import { useStreamThreads } from "./stream-threads";
 
 /** The Threads toggle's icon carries a dot while a thread of this stream waits on the user. */
@@ -71,7 +72,7 @@ export function toggleThreads(
 }
 
 /** Asks before archiving, since it stops the stream's agents; the folder itself is kept under .archived. */
-function archiveConfirm(client: PluginClientContext, name: string, onChanged: () => void) {
+function archiveConfirm(client: PluginClientContext, name: string, title: string, onChanged: () => void) {
   return function ArchiveConfirm({ theme, close }: PluginButtonContentProps) {
     const { t } = useTranslation(messages);
     const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
@@ -89,7 +90,7 @@ function archiveConfirm(client: PluginClientContext, name: string, onChanged: ()
     const button = { minHeight: 32, paddingHorizontal: 12, borderRadius: 8, justifyContent: "center" as const };
     return (
       <View style={{ padding: 16, gap: 12 }}>
-        <Text style={{ color: theme.colors.foreground, fontSize: 15, fontWeight: "600" }}>{t("archive.title", { name })}</Text>
+        <Text style={{ color: theme.colors.foreground, fontSize: 15, fontWeight: "600" }}>{t("archive.title", { name: title })}</Text>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>{t("archive.body")}</Text>
         {state.error ? <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{state.error}</Text> : null}
         <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
@@ -118,9 +119,9 @@ function menuButton(
 ): PluginButton<PluginText> {
   const others = all.filter((other) => other.name !== stream.name && other.workspaceId && other.coordinatorId);
   return {
-    title: messages.message("header.streamMenu", { name: stream.name }),
+    title: messages.message("header.streamMenu", { name: streamTitle(stream) }),
     icon: "Waves",
-    label: stream.name,
+    label: streamTitle(stream),
     behavior: {
       kind: "menu",
       items: [
@@ -146,14 +147,14 @@ function menuButton(
           id: "archive",
           title: messages.message("archive.menu"),
           icon: "Archive",
-          behavior: { kind: "popover", Content: archiveConfirm(client, stream.name, onChanged) },
+          behavior: { kind: "popover", Content: archiveConfirm(client, stream.name, streamTitle(stream), onChanged) },
         },
         ...(others.length ? [{ kind: "separator" as const, id: "switch" }] : []),
         // Button ids match ^[a-z][a-z0-9-]*$, so stream names (which may hold "_" or ".") cannot be used in them.
         ...others.map((other, index) => ({
           kind: "item" as const,
           id: `open-stream-${index}`,
-          title: other.name,
+          title: streamTitle(other),
           icon: "Waves",
           behavior: {
             kind: "action" as const,

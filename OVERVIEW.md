@@ -4,7 +4,7 @@ Streams lets one coordinator chat run a stream of related work. You send tasks t
 
 ## What you see
 
-- **Streams screen.** A Streams row in the sidebar opens a list of your streams. Each card shows the stream's threads by state and its last activity. **New stream** asks for a name, an optional goal and the repositories the stream works on, then opens the new stream.
+- **Streams screen.** A Streams row in the sidebar opens a list of your streams. Each card shows the stream's threads by state and its last activity. **New stream** asks for a title (any language), an optional goal, repositories picked from your Paseo projects or typed as a path with folder completion, and files or folders to link into the stream's context; ⌘Enter creates it and opens it.
 - **Coordinator chat and Overview pane.** Opening a stream shows the coordinator chat with the Overview pane on its right, with Threads and Context tabs. Threads are grouped as Ready for review, Waiting on you, Working, Landing, Idle and Resolved; search by title or show one state. A thread with a pull request shows its number.
 - **Opening a thread.** Pressing a thread in the panel, the sidebar or the chat opens it beside the Threads list, with the coordinator chat in view; the Threads tab next to it is the way back. A thread working in a repository worktree opens in that worktree's workspace, whose header shows the way back to the stream, the thread's state and age, and its pull request.
 - **Thread buttons.** Above a thread's message box, **N waiting · Next ›** jumps to the next thread that waits on you, and the **Thread** menu marks the thread resolved or reopens it, opens its pull request, shows the coordinator chat, or archives the thread.
@@ -22,10 +22,10 @@ Streams lets one coordinator chat run a stream of related work. You send tasks t
 
 Each stream is a folder, `~/Streams/<name>`, holding:
 
-- `stream.json`: the name, goal, repositories, coordinator agent and its workspace.
+- `stream.json`: the title, goal, repositories, coordinator agent and its workspace. The folder name comes from the title.
 - `INSTRUCTIONS.md`: standing instructions for every agent of the stream. Edit it yourself.
 - `MEMORY.md`: notes every agent of the stream reads when it opens and adds to when asked to remember something.
-- `artifacts/` for documents threads write, and `context/` for files you add.
+- `artifacts/` for documents threads write, and `context/` for files you add; paths picked when creating the stream are linked there.
 
 The coordinator is a Claude agent in its own workspace, in auto mode, on Paseo's default Claude model. Threads are Paseo agents carrying the stream's label. Like a Claude project's sessions, a stream's coordinator and threads are background agents: they stay out of Paseo's workspace lists, tabs and notifications and show in Streams instead, while Paseo search still finds them. For work that changes code in one of the stream's repositories, the coordinator first creates a worktree workspace in that repository and starts the thread there. Threads report back to the coordinator when they finish.
 
@@ -50,4 +50,4 @@ The coordinator is a Claude agent in its own workspace, in auto mode, on Paseo's
 - The coordinator's task message shows in the thread as Paseo's usual message bubble.
 - On phones the stream's way back sits in the workspace menu (`···`), since Paseo keeps plugin header buttons there on narrow screens.
 - The sidebar view redraws the workspace list without Paseo's badges, pull request marks or pinning.
-- Files go into `context/` through the file system; there is no upload button.
+- Plugins cannot open the system file dialog, so files and folders are picked by typing a path; there is no upload button.

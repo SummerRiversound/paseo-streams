@@ -11,6 +11,7 @@ import {
   listStreams,
   readStream,
   removeStreamFolder,
+  suggestFolders,
   updateStream,
 } from "../server/folders";
 import { utimesSync } from "node:fs";
@@ -143,4 +144,26 @@ test("an archived stream leaves the list, keeps its files and frees its name", (
   assert.equal(moved, join(base, ".archived", "storefront-20261207T060000Z"));
   createStreamFolder(base, { name: "storefront", goal: "", repos: [] });
   assert.equal(listStreams(base).length, 1);
+});
+
+test("a stream keeps its title and links the context paths it was created with", () => {
+  const base = root();
+  const notes = join(base, "notes");
+  mkdirSync(notes);
+  const record = createStreamFolder(base, { name: "결제-개선", title: "결제 개선", goal: "", repos: [], context: [notes] });
+  assert.equal(record.title, "결제 개선");
+  assert.equal(listStreams(base)[0]?.title, "결제 개선");
+  assert.deepEqual(listStreamFiles(base, "결제-개선").context.map((file) => file.name), ["notes"]);
+});
+
+test("folder suggestions list matching directories, hidden ones only when asked", () => {
+  const base = root();
+  mkdirSync(join(base, "dhub2-portal"));
+  mkdirSync(join(base, "dhub2-manager"));
+  mkdirSync(join(base, ".cache"));
+  writeFileSync(join(base, "dhub2-notes.txt"), "");
+  assert.deepEqual(suggestFolders(join(base, "dhub2")), [join(base, "dhub2-manager"), join(base, "dhub2-portal")]);
+  assert.deepEqual(suggestFolders(`${base}/`).map((path) => path.slice(base.length + 1)), ["dhub2-manager", "dhub2-portal"]);
+  assert.deepEqual(suggestFolders(join(base, ".c")), [join(base, ".cache")]);
+  assert.deepEqual(suggestFolders(join(base, "missing", "x")), []);
 });

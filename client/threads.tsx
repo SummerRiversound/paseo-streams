@@ -3,8 +3,11 @@ import {
   type PluginAgentPanelProps,
   type PluginClientContext,
   useAgent,
+  useRpc,
   useTranslation,
 } from "@getpaseo/plugin/client";
+import { useQuery } from "@tanstack/react-query";
+import { streamsListRpc } from "../shared/rpc";
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useMemo, useState } from "react";
@@ -12,7 +15,7 @@ import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { ArtifactsRow, ContextTab, useStreamFiles } from "./files";
 import { type Group, type PullRequestLike, agoParts, resolutionOf } from "../shared/status";
 import { type DaemonState, ringColor, useStreamThreads } from "./stream-threads";
-import { STREAM_LABEL, isCoordinator } from "../shared/streams";
+import { STREAM_LABEL, isCoordinator, streamTitle } from "../shared/streams";
 import { Chevron, FadeIn, FlashOnChange, Press } from "./motion";
 import { openThread } from "./navigate";
 import { type Translate, messages } from "./i18n";
@@ -201,6 +204,10 @@ export function makeThreadsPanel(client: PluginClientContext) {
     const { ordered: allGroups, total, pullRequests } = useStreamThreads(coordinator, searchOpen ? search : "");
     const ordered = onlyGroup ? allGroups.filter((entry) => entry.group === onlyGroup) : allGroups;
     const files = useStreamFiles(coordinator?.labels[STREAM_LABEL]);
+    const listStreams = useRpc(streamsListRpc);
+    const streams = useQuery({ queryKey: ["streams", "list"], queryFn: () => listStreams({}) });
+    const slug = coordinator?.labels[STREAM_LABEL] ?? "";
+    const record = streams.data?.streams.find((stream) => stream.name === slug);
 
     if (!coordinator) return <View style={styles.screen} />;
     if (!isCoordinator(coordinator.labels)) {
@@ -303,7 +310,7 @@ export function makeThreadsPanel(client: PluginClientContext) {
           <>
             {files.data ? <ArtifactsRow files={files.data.artifacts} theme={theme} workspaceId={workspaceId} /> : null}
             <Text style={styles.heading}>
-              {t("panel.heading", { stream: coordinator.labels[STREAM_LABEL] ?? "", count: total })}
+              {t("panel.heading", { stream: record ? streamTitle(record) : slug, count: total })}
             </Text>
             {total === 0 ? (
               <Text style={styles.empty}>{t("panel.empty")}</Text>

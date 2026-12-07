@@ -1,11 +1,12 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { join } from "node:path";
-import { STREAMS_ROOT, listStreamFiles, listStreams, readStream, updateStream } from "./server/folders";
+import { STREAMS_ROOT, listStreamFiles, listStreams, readStream, suggestFolders, updateStream } from "./server/folders";
 import { addStreamNotifications } from "./server/notify";
 import { threadState } from "./server/state";
 import { archiveStream, createStream, listStreamRecords } from "./server/streams";
 import { streamThreads } from "./server/threads";
 import {
+  foldersSuggestRpc,
   streamArchiveRpc,
   streamCreateRpc,
   streamFilesRpc,
@@ -26,6 +27,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(streamThreadsRpc, streamThreads);
   server.handle(streamCreateRpc, createStream);
   server.handle(streamArchiveRpc, archiveStream);
+  server.handle(foldersSuggestRpc, async ({ prefix }) => ({ paths: suggestFolders(prefix) }));
   server.handle(streamFilesRpc, async ({ name }) => ({
     folder: join(STREAMS_ROOT, name),
     ...listStreamFiles(STREAMS_ROOT, name),

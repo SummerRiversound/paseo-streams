@@ -22,6 +22,7 @@ export const threadStateRpc = defineRpc({
 /** stream.json in each stream folder. */
 export const streamRecord = z.object({
   name: z.string(),
+  title: z.string().optional(),
   goal: z.string(),
   repos: z.array(z.string()),
   createdAt: z.string(),
@@ -41,10 +42,19 @@ export const streamCreateRpc = defineRpc({
   name: "streams.create",
   input: z.object({
     name: z.string().min(1).max(64),
+    title: z.string().max(80).optional(),
     goal: z.string().max(500),
     repos: z.array(z.string().min(1)).max(20),
+    context: z.array(z.string().min(1)).max(20).optional(),
   }),
   output: streamRecord,
+});
+
+/** Folders under a typed path, for the repository and context pickers (plugins cannot open a file dialog). */
+export const foldersSuggestRpc = defineRpc({
+  name: "folders.suggest",
+  input: z.object({ prefix: z.string().max(1024) }),
+  output: z.object({ paths: z.array(z.string()) }),
 });
 
 const streamFile = z.object({
@@ -91,6 +101,7 @@ const streamThread = z.object({
   title: z.string().nullable(),
   workspaceId: z.string(),
   stream: z.string(),
+  streamTitle: z.string(),
   coordinatorId: z.string(),
   coordinatorWorkspaceId: z.string(),
   group: z.enum(["ready", "waiting", "working", "landing", "idle", "resolved"]),

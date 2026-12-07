@@ -85,9 +85,27 @@ export function memoryBlock(files: StreamFiles): string {
 /** Claude Projects caps project instructions at 16,000 characters; the same cap keeps prompts bounded. */
 export const INSTRUCTIONS_LIMIT = 16_000;
 
-/** Labels are agent-supplied, so only a plain folder name may become a path. */
+/**
+ * Labels are agent-supplied, so only a plain folder name may become a path: letters of any language,
+ * digits, ".", "_" and "-", not starting with a dot (that keeps .archived out of the list).
+ */
 export function isStreamName(name: string): boolean {
-  return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name);
+  return /^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u.test(name);
+}
+
+/** The folder a title gets: spaces become dashes and anything a folder name cannot hold drops out. */
+export function folderNameFor(title: string): string {
+  return title
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/[^\p{L}\p{N}._-]/gu, "")
+    .replace(/^[._-]+/, "")
+    .slice(0, 64);
+}
+
+/** What screens show for a stream: its title, or the folder name for streams made before titles. */
+export function streamTitle(stream: { name: string; title?: string }): string {
+  return stream.title || stream.name;
 }
 
 /**

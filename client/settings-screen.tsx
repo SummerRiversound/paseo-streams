@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { streamReadRpc, streamUpdateRpc } from "../shared/rpc";
-import { INSTRUCTIONS_LIMIT } from "../shared/streams";
+import { INSTRUCTIONS_LIMIT, streamTitle } from "../shared/streams";
 import { Press } from "./motion";
 import { messages } from "./i18n";
 
@@ -143,7 +143,7 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
-      <Text style={styles.title}>{t("settings.title", { name: record.name })}</Text>
+      <Text style={styles.title}>{t("settings.title", { name: streamTitle(record) })}</Text>
 
       <SettingsSection title={t("settings.general")}>
         <SettingsCard>
