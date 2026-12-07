@@ -15,6 +15,7 @@ import { useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { type StreamRecord, streamsListRpc } from "../shared/rpc";
 import { GROUP_TITLES, type Group } from "../shared/status";
+import { STREAM_LABEL } from "../shared/streams";
 import { ringColor, useStreamThreads, useWaitingCount } from "./stream-threads";
 import { Chevron, Press, PulseDot } from "./motion";
 import { openThread } from "./navigate";
@@ -214,8 +215,15 @@ export function makeStreamsSidebarView(client: PluginClientContext) {
     const list = useRpc(streamsListRpc);
     const streams = useQuery({ queryKey: ["streams", "list"], queryFn: () => list({}), refetchInterval: 30_000 });
     const waiting = useWaitingCount();
+    // Coordinators and threads already show under STREAMS, so their workspaces leave the list below,
+    // as a Claude project's sessions stay out of its plain session list.
+    const streamWorkspaces = useAgents({
+      where: (agent) => Boolean(agent.labels[STREAM_LABEL]),
+      groupBy: (agent) => agent.workspace.key,
+    });
+    const hidden = new Set(streamWorkspaces.map((group) => group.key));
     const workspaces = useWorkspaces({
-      where: (workspace) => !workspace.background,
+      where: (workspace) => !workspace.background && !hidden.has(workspace.ref.key),
       orderBy: ["statusEnteredAt", "desc"],
       groupBy: (workspace) => ({ key: workspace.indicator, title: workspace.indicatorLabel ?? undefined }),
     });
