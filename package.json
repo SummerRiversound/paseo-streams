@@ -28,5 +28,11 @@
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "zod": "^4.4.3"
+  },
+  "description": "Claude-Projects-style streams for Paseo: one coordinator chat starts threads that share instructions and memory, with a Threads panel.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SummerRiversound/paseo-streams.git"
   }
 }
