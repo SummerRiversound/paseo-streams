@@ -9,6 +9,8 @@ import type {
   streamRestartRpc,
   streamResumeRpc,
   streamUpdateRpc,
+  streamUsageRpc,
+  UsageRow,
 } from "../shared/rpc";
 import {
   PARENT_LABEL,
@@ -16,6 +18,7 @@ import {
   ROLE_LABEL,
   STREAM_LABEL,
   coordinatorStopped,
+  isCoordinator,
   resumeNote,
   streamTitle,
 } from "../shared/streams";
@@ -175,6 +178,29 @@ export async function resumeStream({ name }: RpcInput<typeof streamResumeRpc>, {
   );
   await paseo.agents.ref(record.coordinatorId).send(resumeNote(interrupted, record.coordinatorId), { activeTurnBehavior: "queue" });
   return { ok: true as const };
+}
+
+/**
+ * What each agent of the stream cost. lastUsage.totalCostUsd is the session's running total, while
+ * lastUsage's token counts cover only the last turn, so only the cost is read.
+ */
+export async function streamUsage({ name }: RpcInput<typeof streamUsageRpc>, { paseo }: PluginHandlerContext, root = STREAMS_ROOT) {
+  const record = findStream(root, name);
+  const rows: UsageRow[] = (await listAgents(paseo, true)).filter(isOfStream(record)).map((agent) => ({
+    id: agent.id,
+    title: agent.title ?? null,
+    role: isCoordinator(agent.labels) || agent.id === record.coordinatorId ? "coordinator" : "thread",
+    archived: Boolean(agent.archivedAt),
+    costUsd: agent.lastUsage?.totalCostUsd ?? null,
+  }));
+  const rank = (row: UsageRow) => (row.id === record.coordinatorId ? 0 : row.role === "coordinator" ? 1 : 2);
+  rows.sort((a, b) => rank(a) - rank(b) || (b.costUsd ?? -1) - (a.costUsd ?? -1));
+  const known = rows.flatMap((row) => (row.costUsd === null ? [] : [row.costUsd]));
+  return {
+    rows,
+    totalUsd: known.length > 0 ? known.reduce((sum, cost) => sum + cost, 0) : null,
+    unknown: rows.length - known.length,
+  };
 }
 
 /**
