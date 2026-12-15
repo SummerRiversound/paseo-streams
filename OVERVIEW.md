@@ -21,9 +21,9 @@ You send work to one coordinator chat. It starts a thread, another Paseo agent, 
 - **Bring in a session.** Like Continue in project in Claude Projects, **Bring in a session…** in the stream menu or the stream's settings hands an existing Paseo session outside any stream to the coordinator. The coordinator reads that conversation and picks up where it left off, starting a thread for the remaining work or telling you what is left; the session itself stays as it is.
 - **Usage.** The stream's settings show what it cost: the total, the coordinator, then each thread by cost, archived ones included.
 - **Pause and resume.** **Pause stream** in the stream menu or under Advanced in its settings stops the coordinator and threads that are working, and the stream shows **Paused** on its card and in the Overview pane. While paused, a thread the stream starts is archived at once and the coordinator is told why. **Resume stream** lets work go on: the coordinator tells you which threads the pause interrupted and restarts none of them unless you ask.
-- **Archive.** Archiving a stream archives its coordinator, its threads and the workspaces that hold only them, and keeps the stream's files.
+- **Archive, reopen and delete.** Archiving a stream archives its coordinator, its threads and the workspaces that hold only them, and keeps the stream's files. The **Archived** section at the bottom of Streams lists archived streams: **Reopen** moves one back and starts a new coordinator chat in a new workspace, and **Delete** removes its folder. **Delete stream** in the stream menu archives a live stream, then deletes it. Delete always asks first and cannot be undone; it leaves your repositories, branches and the files linked into the stream's context alone.
 
-Streams itself never merges, pushes or archives anything you did not choose. What threads do in your repositories follows the coordinator, the stream's instructions and your answers.
+Streams itself never merges, pushes, archives or deletes anything you did not choose. What threads do in your repositories follows the coordinator, the stream's instructions and your answers.
 
 ## Requirements
 
@@ -39,6 +39,7 @@ The coordinator is a Claude agent in auto mode on Paseo's default Claude model. 
 
 - Pausing sends each working agent of the stream a message that interrupts its turn and tells it to stop; stream.json records when the stream was paused and which agents were interrupted. An agent of a paused stream that opens is told to do no work until the stream resumes.
 - When an agent of a stream opens, the plugin adds the coordinator instructions, the stream's goal and repository paths, `INSTRUCTIONS.md`, `MEMORY.md` and the stream folder paths to that agent's system prompt. That text goes to the agent's provider with every turn. Instructions are cut at 16,000 characters; of the notes, the newest 16,000 characters are kept. Agents are told to read `MEMORY.md` again before each new task, since other agents add notes while they work.
+- Deleting a stream removes its folder under `~/Streams`; links in `context/` are removed as links, so the files and folders they point to stay. The plugin refuses to delete anything that resolves outside `~/Streams/.archived`.
 - The plugin writes only inside `~/Streams`. To complete a typed path it lists the folder names under that path. Pull request state comes from Paseo's own GitHub information. The plugin makes no network requests.
 - The coordinator runs in auto mode, and agents of a stream write `MEMORY.md` and `artifacts/` without asking.
 - Notifications carry the stream's title and the agent's reply, error or request text.
@@ -54,4 +55,5 @@ The coordinator is a Claude agent in auto mode on Paseo's default Claude model. 
 - After a restart, threads an earlier coordinator started do not report their finish to the new coordinator chat; the new coordinator reads them with Paseo's agent list.
 - Renaming a stream does not retitle its current coordinator chat, since plugins cannot rename agents; a restarted coordinator takes the new name.
 - Pausing interrupts a turn but cannot cancel work an agent already started outside it, such as a background shell, and an agent that opened while the stream was paused keeps that note until it opens again; the resume message tells the coordinator the stream runs again.
+- A reopened stream starts a new coordinator chat in a new workspace: Paseo cannot reopen archived workspaces, so the old chats and threads stay archived. A stream cannot be reopened while a live stream holds its folder name.
 - Usage shows the cost Claude reports for each session. An agent that reports none shows "—" and stays out of the total, and the figures are what the provider reports, not a bill.

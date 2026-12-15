@@ -12,7 +12,15 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { type StreamRecord, streamRestartRpc, streamsListRpc } from "../shared/rpc";
+import {
+  type ArchivedStream,
+  type StreamRecord,
+  streamDeleteRpc,
+  streamRestartRpc,
+  streamUnarchiveRpc,
+  streamsArchivedRpc,
+  streamsListRpc,
+} from "../shared/rpc";
 import { coordinatorStopped, isThreadOf, streamTitle } from "../shared/streams";
 import { agoParts } from "../shared/status";
 import { ringColor, useStreamThreads } from "./stream-threads";
@@ -66,6 +74,21 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     buttonText: { color: theme.colors.accentForeground, fontSize: 14, fontWeight: "600" as const },
     restart: { alignSelf: "flex-start" as const, minHeight: 32, marginTop: "auto" as const },
     error: { color: theme.colors.statusDanger, fontSize: 13 },
+    archivedToggle: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, alignSelf: "flex-start" as const },
+    sectionTitle: { color: theme.colors.foregroundMuted, fontSize: 14, fontWeight: "600" as const },
+    archivedRow: {
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      gap: 12,
+      padding: 12,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    archivedText: { flex: 1, gap: 2 },
+    secondary: { backgroundColor: theme.colors.surface2 },
+    secondaryText: { color: theme.colors.foreground, fontSize: 14 },
+    danger: { backgroundColor: theme.colors.statusDanger },
     muted: { color: theme.colors.foregroundMuted, fontSize: 14 },
   };
 }
@@ -177,6 +200,114 @@ function LiveCard(props: { stream: StreamRecord; styles: Styles; theme: PluginTh
   );
 }
 
+/** One archived stream: Reopen, or Delete after a confirmation that says what it removes and what it leaves. */
+function ArchivedRow(props: { stream: ArchivedStream; styles: Styles; onReopened: OpenStream; onStreamsChanged: () => void }) {
+  const { stream, styles, onReopened, onStreamsChanged } = props;
+  const { t } = useTranslation(messages);
+  const queryClient = useQueryClient();
+  const unarchive = useRpc(streamUnarchiveRpc);
+  const remove = useRpc(streamDeleteRpc);
+  const [confirming, setConfirming] = useState(false);
+  const done = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["streams"] });
+    onStreamsChanged();
+  };
+  const reopen = useMutation({
+    mutationFn: () => unarchive({ folder: stream.folder }),
+    onSuccess: async (record) => {
+      await done();
+      onReopened(record);
+    },
+  });
+  const deletion = useMutation({ mutationFn: () => remove({ folder: stream.folder }), onSuccess: done });
+  const title = streamTitle(stream);
+  const age = agoParts(Date.now() - Date.parse(stream.archivedAt));
+  const busy = reopen.isPending || deletion.isPending;
+  const error = reopen.error ?? deletion.error;
+  return (
+    <View style={styles.archivedRow}>
+      <View style={styles.archivedText}>
+        <Text style={styles.name} numberOfLines={1}>
+          {confirming ? t("remove.title", { name: title }) : title}
+        </Text>
+        <Text style={styles.goal}>
+          {confirming ? t("remove.body") : [stream.goal, t("archived.archivedAt", { age: t(`age.${age.unit}`, { n: age.n }) })].filter(Boolean).join(" · ")}
+        </Text>
+        {error ? <Text style={styles.error}>{error.message}</Text> : null}
+      </View>
+      {confirming ? (
+        <>
+          <Press accessibilityRole="button" style={[styles.button, styles.secondary]} onPress={() => setConfirming(false)}>
+            <Text style={styles.secondaryText}>{t("cancel")}</Text>
+          </Press>
+          <Press
+            accessibilityRole="button"
+            accessibilityState={{ disabled: busy }}
+            disabled={busy}
+            style={[styles.button, styles.danger, busy && { opacity: 0.5 }]}
+            onPress={() => deletion.mutate()}
+          >
+            <Text style={[styles.buttonText, { color: "#fff" }]}>{deletion.isPending ? t("remove.busy") : t("remove.confirm")}</Text>
+          </Press>
+        </>
+      ) : (
+        <>
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel={t("archived.deleteLabel", { name: title })}
+            disabled={busy}
+            style={[styles.button, styles.secondary]}
+            onPress={() => setConfirming(true)}
+          >
+            <Text style={styles.secondaryText}>{t("remove.confirm")}</Text>
+          </Press>
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel={t("archived.reopenLabel", { name: title })}
+            accessibilityState={{ disabled: busy }}
+            disabled={busy}
+            style={[styles.button, busy && { opacity: 0.5 }]}
+            onPress={() => reopen.mutate()}
+          >
+            <Text style={styles.buttonText}>{reopen.isPending ? t("archived.reopening") : t("archived.reopen")}</Text>
+          </Press>
+        </>
+      )}
+    </View>
+  );
+}
+
+/** Archived streams under a toggle, collapsed until opened. */
+function ArchivedSection(props: { styles: Styles; theme: PluginTheme; onReopened: OpenStream; onStreamsChanged: () => void }) {
+  const { styles, theme, onReopened, onStreamsChanged } = props;
+  const { t } = useTranslation(messages);
+  const [open, setOpen] = useState(false);
+  const archived = useRpc(streamsArchivedRpc);
+  const query = useQuery({ queryKey: ["streams", "archived"], queryFn: () => archived({}) });
+  if (query.error) return <Text style={styles.error}>{t("archived.readError", { message: query.error.message })}</Text>;
+  const streams = query.data?.streams ?? [];
+  if (streams.length === 0) return null;
+  return (
+    <View style={{ gap: 10 }}>
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={t("archived.toggle")}
+        accessibilityState={{ expanded: open }}
+        style={styles.archivedToggle}
+        onPress={() => setOpen(!open)}
+      >
+        <Icon name={open ? "ChevronDown" : "ChevronRight"} size={16} color={theme.colors.foregroundMuted} />
+        <Text style={styles.sectionTitle}>{t("archived.heading", { count: streams.length })}</Text>
+      </Press>
+      {open
+        ? streams.map((stream) => (
+            <ArchivedRow key={stream.folder} stream={stream} styles={styles} onReopened={onReopened} onStreamsChanged={onStreamsChanged} />
+          ))
+        : null}
+    </View>
+  );
+}
+
 export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged: () => void) {
   return function StreamsScreen({ theme, layout, navigation, params }: PluginScreenProps) {
     const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
@@ -243,6 +374,7 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
             </Press>
           </View>
         ) : null}
+        <ArchivedSection styles={styles} theme={theme} onReopened={openStream} onStreamsChanged={onStreamsChanged} />
         <NewStreamDialog
           open={dialogOpen}
           onOpenChange={setDialogOpen}

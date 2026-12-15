@@ -14,6 +14,7 @@ import {
   type StreamRecord,
   streamArchiveRpc,
   streamBringInRpc,
+  streamDeleteRpc,
   streamPauseRpc,
   streamResumeRpc,
   streamsListRpc,
@@ -79,15 +80,18 @@ export function toggleThreads(
   else layout.open(target);
 }
 
-/** Asks before archiving, since it stops the stream's agents; the folder itself is kept under .archived. */
-function archiveConfirm(client: PluginClientContext, name: string, title: string, onChanged: () => void) {
-  return function ArchiveConfirm({ theme, close }: PluginButtonContentProps) {
+/**
+ * Asks before archiving, which stops the stream's agents and keeps its folder under .archived, or before
+ * deleting, which also removes the folder for good.
+ */
+function streamConfirm(client: PluginClientContext, kind: "archive" | "remove", name: string, title: string, onChanged: () => void) {
+  return function StreamConfirm({ theme, close }: PluginButtonContentProps) {
     const { t } = useTranslation(messages);
     const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
     const archive = async () => {
       setState({ busy: true, error: null });
       try {
-        await client.rpc(streamArchiveRpc, { name });
+        await (kind === "archive" ? client.rpc(streamArchiveRpc, { name }) : client.rpc(streamDeleteRpc, { name }));
         close();
         onChanged();
         client.openScreen({ screenId: "streams" });
@@ -98,8 +102,8 @@ function archiveConfirm(client: PluginClientContext, name: string, title: string
     const button = { minHeight: 32, paddingHorizontal: 12, borderRadius: 8, justifyContent: "center" as const };
     return (
       <View style={{ padding: 16, gap: 12 }}>
-        <Text style={{ color: theme.colors.foreground, fontSize: 15, fontWeight: "600" }}>{t("archive.title", { name: title })}</Text>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>{t("archive.body")}</Text>
+        <Text style={{ color: theme.colors.foreground, fontSize: 15, fontWeight: "600" }}>{t(`${kind}.title`, { name: title })}</Text>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>{t(`${kind}.body`)}</Text>
         {state.error ? <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{state.error}</Text> : null}
         <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
           <Press accessibilityRole="button" style={[button, { backgroundColor: theme.colors.surface2 }]} onPress={close}>
@@ -111,7 +115,7 @@ function archiveConfirm(client: PluginClientContext, name: string, title: string
             style={[button, { backgroundColor: theme.colors.statusDanger }, state.busy && { opacity: 0.5 }]}
             onPress={archive}
           >
-            <Text style={{ color: "#fff", fontSize: 13, fontWeight: "600" }}>{state.busy ? t("archive.busy") : t("archive.confirm")}</Text>
+            <Text style={{ color: "#fff", fontSize: 13, fontWeight: "600" }}>{state.busy ? t(`${kind}.busy`) : t(`${kind}.confirm`)}</Text>
           </Press>
         </View>
       </View>
@@ -185,7 +189,14 @@ function menuButton(
           id: "archive",
           title: messages.message("archive.menu"),
           icon: "Archive",
-          behavior: { kind: "popover", Content: archiveConfirm(client, stream.name, streamTitle(stream), onChanged) },
+          behavior: { kind: "popover", Content: streamConfirm(client, "archive", stream.name, streamTitle(stream), onChanged) },
+        },
+        {
+          kind: "item",
+          id: "delete",
+          title: messages.message("remove.menu"),
+          icon: "Trash2",
+          behavior: { kind: "popover", Content: streamConfirm(client, "remove", stream.name, streamTitle(stream), onChanged) },
         },
         ...(others.length ? [{ kind: "separator" as const, id: "switch" }] : []),
         // Button ids match ^[a-z][a-z0-9-]*$, so stream names (which may hold "_" or ".") cannot be used in them.

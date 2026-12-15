@@ -1,14 +1,16 @@
 import type { RpcInput } from "@getpaseo/plugin";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type {
   StreamRecord,
   streamArchiveRpc,
   streamBringInRpc,
   streamCreateRpc,
+  streamDeleteRpc,
   streamPauseRpc,
   streamRestartRpc,
   streamResumeRpc,
+  streamUnarchiveRpc,
   streamUpdateRpc,
   streamUsageRpc,
   UsageRow,
@@ -28,8 +30,11 @@ import {
   STREAMS_ROOT,
   archiveStreamFolder,
   createStreamFolder,
+  deleteArchivedFolder,
+  listArchived,
   listStreams,
   removeStreamFolder,
+  unarchiveFolder,
   updateStream,
   writeRecord,
 } from "./folders";
@@ -228,8 +233,14 @@ export async function bringIn({ name, agentId }: RpcInput<typeof streamBringInRp
  * under .archived. A workspace shared with other agents keeps them; only the stream's agents leave it.
  * Archiving just the coordinator is not enough: Paseo then opens a fresh agent in its workspace.
  */
-export async function archiveStream({ name }: RpcInput<typeof streamArchiveRpc>, { paseo }: PluginHandlerContext) {
-  const record = findStream(STREAMS_ROOT, name);
+export async function archiveStream({ name }: RpcInput<typeof streamArchiveRpc>, { paseo }: PluginHandlerContext, root = STREAMS_ROOT) {
+  await archiveAgentsAndFolder(paseo, root, name);
+  return { ok: true as const };
+}
+
+/** The archive steps; returns the folder name under .archived. */
+async function archiveAgentsAndFolder(paseo: Paseo, root: string, name: string): Promise<string> {
+  const record = findStream(root, name);
   const live = await listAgents(paseo);
   const ofStream = isOfStream(record);
   const workspaces = new Set(live.filter(ofStream).map((agent) => agent.workspaceId).filter((id): id is string => Boolean(id)));
@@ -243,6 +254,28 @@ export async function archiveStream({ name }: RpcInput<typeof streamArchiveRpc>,
       await paseo.agents.ref(agent.id).archive();
     }
   }
-  archiveStreamFolder(STREAMS_ROOT, name);
+  return basename(archiveStreamFolder(root, name));
+}
+
+export async function listArchivedStreams() {
+  return { streams: listArchived(STREAMS_ROOT) };
+}
+
+/**
+ * Moves an archived stream back under its name and starts its coordinator in a new workspace: archived
+ * workspaces cannot be reopened through the API, so the old ones stay archived.
+ */
+export async function unarchiveStream(
+  { folder }: RpcInput<typeof streamUnarchiveRpc>,
+  { paseo }: PluginHandlerContext,
+  root = STREAMS_ROOT,
+): Promise<StreamRecord> {
+  return startCoordinator(paseo, root, unarchiveFolder(root, folder));
+}
+
+/** Deletes a stream folder for good. A live stream is archived first, so its agents stop before its files go. */
+export async function deleteStream(input: RpcInput<typeof streamDeleteRpc>, { paseo }: PluginHandlerContext, root = STREAMS_ROOT) {
+  const folder = "folder" in input ? input.folder : await archiveAgentsAndFolder(paseo, root, input.name);
+  deleteArchivedFolder(root, folder);
   return { ok: true as const };
 }

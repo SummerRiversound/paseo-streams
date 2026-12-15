@@ -185,3 +185,34 @@ export const streamBringInRpc = defineRpc({
   input: z.object({ name: z.string(), agentId: z.string().min(1) }),
   output: z.object({ ok: z.literal(true) }),
 });
+
+const archivedStream = z.object({
+  /** The folder under ~/Streams/.archived, "<name>-<UTC stamp>". */
+  folder: z.string(),
+  name: z.string(),
+  title: z.string().optional(),
+  goal: z.string(),
+  archivedAt: z.string(),
+});
+export type ArchivedStream = z.output<typeof archivedStream>;
+
+/** Archived streams, newest first. */
+export const streamsArchivedRpc = defineRpc({
+  name: "streams.archived",
+  input: z.object({}),
+  output: z.object({ streams: z.array(archivedStream) }),
+});
+
+/** Moves an archived stream back and starts its coordinator in a new workspace; its old workspaces stay archived. */
+export const streamUnarchiveRpc = defineRpc({
+  name: "streams.unarchive",
+  input: z.object({ folder: z.string() }),
+  output: streamRecord,
+});
+
+/** Deletes a stream folder for good: a live stream by name (archived first), an archived one by folder. */
+export const streamDeleteRpc = defineRpc({
+  name: "streams.delete",
+  input: z.union([z.object({ name: z.string() }), z.object({ folder: z.string() })]),
+  output: z.object({ ok: z.literal(true) }),
+});

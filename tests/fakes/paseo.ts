@@ -73,6 +73,11 @@ export function fakePaseo(agents: FakeAgent[] = [], archivedWorkspaces: string[]
     workspaces: {
       ref: (id: string) => ({
         refresh: async () => (workspaces.has(id) ? { id, archivingAt: null } : null),
+        archive: async () => {
+          calls.push(`archive workspace ${id}`);
+          workspaces.delete(id);
+          return { workspaceId: id, archivedAt: "2026-12-15T00:00:00.000Z", error: null };
+        },
         setTitle: async (title: string | null) => {
           calls.push(`title ${id} ${title}`);
           return { title };
