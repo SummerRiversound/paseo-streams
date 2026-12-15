@@ -16,20 +16,32 @@ export interface FakeAgent {
  * The slice of Paseo's API the stream handlers call, over agents and workspaces held in memory.
  * Like the daemon, a workspace lookup misses an archived workspace, an agent lookup still finds an
  * archived agent with its archivedAt set, a list leaves archived agents out unless asked, and detach
- * drops the parent label. Not imitated: archiving a parent does not cascade to its children here.
- * `calls` records each change in order.
+ * drops the parent label. Not imitated: archiving a parent does not cascade to its children here, and
+ * waitForFinish answers `finish` at once instead of waiting for a turn. `calls` records each change in
+ * order and `created` the options of each agents.create.
  */
-export function fakePaseo(agents: FakeAgent[] = [], archivedWorkspaces: string[] = []) {
+export function fakePaseo(
+  agents: FakeAgent[] = [],
+  archivedWorkspaces: string[] = [],
+  options: { finish?: { status: "idle" | "error" | "permission" | "timeout"; lastMessage: string | null; error: string | null } } = {},
+) {
   const byId = new Map(agents.map((agent) => [agent.id, { ...agent }]));
   const workspaces = new Set(agents.map((agent) => agent.workspaceId).filter((id) => !archivedWorkspaces.includes(id)));
   const calls: string[] = [];
   /** Messages sent to agents, with how each meets a running turn. */
   const sent: { to: string; text: string; activeTurnBehavior?: string }[] = [];
+  const created: { cwd?: string; background?: boolean; prompt?: string; config: { provider: string; modeId?: string } }[] = [];
   let next = 0;
   const handle = (agent: FakeAgent) => ({
     id: agent.id,
     workspaceId: agent.workspaceId,
     refresh: async () => ({ agent: byId.get(agent.id)! }),
+    waitForFinish: async () => ({ final: null, ...(options.finish ?? { status: "idle", lastMessage: null, error: null }) }),
+    archive: async () => {
+      calls.push(`archive ${agent.id}`);
+      byId.get(agent.id)!.archivedAt = "2026-12-15T00:00:00.000Z";
+      return { archivedAt: "2026-12-15T00:00:00.000Z" };
+    },
   });
   const add = (workspaceId: string, options: { title?: string; labels?: Record<string, string> }) => {
     const agent = { id: `agent-${++next}`, workspaceId, title: options.title ?? null, labels: options.labels ?? {}, archivedAt: null };
@@ -38,7 +50,7 @@ export function fakePaseo(agents: FakeAgent[] = [], archivedWorkspaces: string[]
     return handle(agent);
   };
   const paseo = {
-    providers: { listModels: async () => ({ models: [{ id: "claude-opus-5-5", isDefault: true }] }) },
+    providers: { listModels: async () => ({ models: [{ id: "claude-opus-5-5", isDefault: true }, { id: "claude-sonnet-5-5" }] }) },
     agents: {
       list: async ({ filter }: { filter?: { labels?: Record<string, string>; includeArchived?: boolean } }) => ({
         entries: [...byId.values()]
@@ -47,7 +59,8 @@ export function fakePaseo(agents: FakeAgent[] = [], archivedWorkspaces: string[]
           .map((agent) => ({ agent: { status: "idle", ...agent, archivedAt: agent.archivedAt ?? null } })),
         pageInfo: { hasMore: false, nextCursor: null },
       }),
-      create: async (options: { title?: string; labels?: Record<string, string> }) => {
+      create: async (options: { title?: string; labels?: Record<string, string> } & (typeof created)[number]) => {
+        created.push(options);
         const workspaceId = `ws-new-${++next}`;
         workspaces.add(workspaceId);
         return add(workspaceId, options);
@@ -91,5 +104,5 @@ export function fakePaseo(agents: FakeAgent[] = [], archivedWorkspaces: string[]
       }),
     },
   };
-  return { calls, sent, agents: byId, context: { paseo } as unknown as PluginHandlerContext };
+  return { calls, sent, created, agents: byId, context: { paseo } as unknown as PluginHandlerContext };
 }
