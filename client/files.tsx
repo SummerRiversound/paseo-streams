@@ -70,11 +70,13 @@ export function useStreamFiles(stream: string | undefined) {
   });
 }
 
-function useOpenFile(workspaceId: string) {
+/** Opens a file as a tab of the workspace; `onOpened` lets a screen outside that workspace go there. */
+function useOpenFile(workspaceId: string, onOpened?: () => void) {
   const layout = useWorkspaceLayout(workspaceId);
   return (file: StreamFile) => {
     if (file.isDirectory) return;
     layout.open({ panelId: "paseo/file", params: { path: file.path } });
+    onOpened?.();
   };
 }
 
@@ -82,13 +84,15 @@ export function ArtifactsRow({
   files,
   theme,
   workspaceId,
+  onOpened,
 }: {
   files: StreamFile[];
   theme: PluginTheme;
   workspaceId: string;
+  onOpened?: () => void;
 }) {
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const openFile = useOpenFile(workspaceId);
+  const openFile = useOpenFile(workspaceId, onOpened);
   const { t } = useTranslation(messages);
   const ago = useAge();
   const [open, setOpen] = useState(true);
@@ -195,10 +199,11 @@ export function ContextTab(props: {
   artifacts: StreamFile[];
   theme: PluginTheme;
   workspaceId: string;
+  onOpened?: () => void;
 }) {
-  const { folder, context, artifacts, theme, workspaceId } = props;
+  const { folder, context, artifacts, theme, workspaceId, onOpened } = props;
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const openFile = useOpenFile(workspaceId);
+  const openFile = useOpenFile(workspaceId, onOpened);
   const { t } = useTranslation(messages);
   return (
     <View>

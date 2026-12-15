@@ -5,22 +5,20 @@ import {
   useAgent,
   useTranslation,
 } from "@getpaseo/plugin/client";
-import { useState } from "react";
 import type { PluginButton, PluginButtonRegistration } from "@getpaseo/plugin/client";
 import type { PluginText } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import {
   type StreamRecord,
-  streamArchiveRpc,
   streamBringInRpc,
-  streamDeleteRpc,
   streamPauseRpc,
   streamResumeRpc,
   streamsListRpc,
 } from "../shared/rpc";
 import { BringInPicker } from "./bring-in";
-import { Press, PulseDot } from "./motion";
+import { PulseDot } from "./motion";
+import { selectParams } from "./streams-view";
 import { messages } from "./i18n";
 import { THREADS_PANEL } from "./navigate";
 import { streamTitle } from "../shared/streams";
@@ -78,49 +76,6 @@ export function toggleThreads(
   if (side) layout.open(target, { placement: { type: "pane", paneId: side.id } });
   else if (chatPane) layout.open(target, { placement: { type: "split", paneId: chatPane, side: "right", size: 0.4 } });
   else layout.open(target);
-}
-
-/**
- * Asks before archiving, which stops the stream's agents and keeps its folder under .archived, or before
- * deleting, which also removes the folder for good.
- */
-function streamConfirm(client: PluginClientContext, kind: "archive" | "remove", name: string, title: string, onChanged: () => void) {
-  return function StreamConfirm({ theme, close }: PluginButtonContentProps) {
-    const { t } = useTranslation(messages);
-    const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
-    const archive = async () => {
-      setState({ busy: true, error: null });
-      try {
-        await (kind === "archive" ? client.rpc(streamArchiveRpc, { name }) : client.rpc(streamDeleteRpc, { name }));
-        close();
-        onChanged();
-        client.openScreen({ screenId: "streams" });
-      } catch (error) {
-        setState({ busy: false, error: (error as Error).message });
-      }
-    };
-    const button = { minHeight: 32, paddingHorizontal: 12, borderRadius: 8, justifyContent: "center" as const };
-    return (
-      <View style={{ padding: 16, gap: 12 }}>
-        <Text style={{ color: theme.colors.foreground, fontSize: 15, fontWeight: "600" }}>{t(`${kind}.title`, { name: title })}</Text>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>{t(`${kind}.body`)}</Text>
-        {state.error ? <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{state.error}</Text> : null}
-        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
-          <Press accessibilityRole="button" style={[button, { backgroundColor: theme.colors.surface2 }]} onPress={close}>
-            <Text style={{ color: theme.colors.foreground, fontSize: 13 }}>{t("cancel")}</Text>
-          </Press>
-          <Press
-            accessibilityRole="button"
-            disabled={state.busy}
-            style={[button, { backgroundColor: theme.colors.statusDanger }, state.busy && { opacity: 0.5 }]}
-            onPress={archive}
-          >
-            <Text style={{ color: "#fff", fontSize: 13, fontWeight: "600" }}>{state.busy ? t(`${kind}.busy`) : t(`${kind}.confirm`)}</Text>
-          </Press>
-        </View>
-      </View>
-    );
-  };
 }
 
 function bringInContent(client: PluginClientContext, name: string) {
@@ -189,14 +144,14 @@ function menuButton(
           id: "archive",
           title: messages.message("archive.menu"),
           icon: "Archive",
-          behavior: { kind: "popover", Content: streamConfirm(client, "archive", stream.name, streamTitle(stream), onChanged) },
+          behavior: { kind: "action", onPress: () => client.openScreen({ screenId: "streams", params: selectParams(stream.name, { confirm: "archive" }) }) },
         },
         {
           kind: "item",
           id: "delete",
           title: messages.message("remove.menu"),
           icon: "Trash2",
-          behavior: { kind: "popover", Content: streamConfirm(client, "remove", stream.name, streamTitle(stream), onChanged) },
+          behavior: { kind: "action", onPress: () => client.openScreen({ screenId: "streams", params: selectParams(stream.name, { confirm: "remove" }) }) },
         },
         ...(others.length ? [{ kind: "separator" as const, id: "switch" }] : []),
         // Button ids match ^[a-z][a-z0-9-]*$, so stream names (which may hold "_" or ".") cannot be used in them.

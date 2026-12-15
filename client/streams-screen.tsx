@@ -1,5 +1,7 @@
 import {
+  type AgentRef,
   type PluginClientContext,
+  type PluginHostNavigationActions,
   type PluginScreenProps,
   useAgent,
   useAgents,
@@ -8,317 +10,766 @@ import {
   useTranslation,
 } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon, Modal, WorkspaceRowBadge, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import {
   type ArchivedStream,
   type StreamRecord,
+  streamArchiveRpc,
+  streamBringInRpc,
   streamDeleteRpc,
+  streamPauseRpc,
   streamRestartRpc,
+  streamResumeRpc,
   streamUnarchiveRpc,
+  streamUsageRpc,
   streamsArchivedRpc,
   streamsListRpc,
 } from "../shared/rpc";
 import { coordinatorStopped, isThreadOf, streamTitle } from "../shared/streams";
-import { agoParts } from "../shared/status";
-import { ringColor, useStreamThreads } from "./stream-threads";
+import { type Group, agoParts, waitingQuestionOf } from "../shared/status";
+import { useStreamThreads } from "./stream-threads";
 import { openThread, showStream } from "./navigate";
 import { Press } from "./motion";
 import { NewStreamDialog } from "./new-stream-dialog";
-import { PausedBadge } from "./paused-badge";
-import { messages } from "./i18n";
+import { BringInPicker } from "./bring-in";
+import { ArtifactsRow, ContextTab, useStreamFiles } from "./files";
+import { ThreadGroups } from "./threads";
+import {
+  type Confirm,
+  type Selection,
+  TABS,
+  type Tab,
+  avatarIndex,
+  initialOf,
+  paneFor,
+  selectionFor,
+  selectionFromParams,
+  tabFromParam,
+} from "./streams-view";
+import { type Translate, messages } from "./i18n";
 
 type Styles = ReturnType<typeof makeStyles>;
 type OpenStream = (stream: StreamRecord) => void;
+type Navigation = PluginHostNavigationActions | undefined;
 
 function makeStyles(theme: PluginTheme, compact: boolean) {
+  const c = theme.colors;
+  const button = {
+    minHeight: 32,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 6,
+  };
   return {
-    screen: { flex: 1, backgroundColor: theme.colors.surface0 },
-    body: { padding: compact ? 16 : 32, gap: 20, maxWidth: 1100, width: "100%" as const, alignSelf: "center" as const },
-    header: { flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const },
-    title: { color: theme.colors.foreground, fontSize: compact ? 22 : 26, fontWeight: "600" as const },
-    grid: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 12 },
-    card: {
-      width: compact ? ("100%" as const) : ("31.8%" as const),
-      minHeight: 120,
-      padding: 16,
-      gap: 6,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface1,
-    },
-    cardHover: { borderColor: theme.colors.accent, backgroundColor: theme.colors.surface2 },
-    newCard: {
-      borderStyle: "dashed" as const,
-      backgroundColor: "transparent",
+    screen: { flex: 1, flexDirection: "row" as const, backgroundColor: c.surface0 },
+    left: compact ? { flex: 1 } : { width: 320, borderRightWidth: 1, borderRightColor: c.border },
+    leftBody: { paddingVertical: 20, paddingHorizontal: 12, gap: 2 },
+    leftTop: {
+      flexDirection: "row" as const,
       alignItems: "center" as const,
-      justifyContent: "center" as const,
+      justifyContent: "space-between" as const,
+      paddingHorizontal: 6,
+      marginBottom: 12,
     },
-    name: { color: theme.colors.foreground, fontSize: 16, fontWeight: "600" as const },
-    goal: { color: theme.colors.foregroundMuted, fontSize: 13 },
-    meta: { color: theme.colors.foregroundMuted, fontSize: 12, marginTop: "auto" as const },
-    groupRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8 },
-    ring: { width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
-    button: {
-      minHeight: 36,
-      paddingHorizontal: 14,
+    leftTitle: { color: c.foreground, fontSize: 17, fontWeight: "600" as const },
+    right: { flex: 1, minWidth: 0 },
+    rightBody: { paddingVertical: 22, paddingHorizontal: compact ? 16 : 32, gap: 12, flexGrow: 1 },
+    row: { flexDirection: "row" as const, alignItems: "center" as const, gap: 10, padding: 8, borderRadius: 7, minHeight: 44 },
+    rowHover: { backgroundColor: c.surface1 },
+    rowSelected: { backgroundColor: c.surface2 },
+    avatar: { width: 20, height: 20, borderRadius: 5, alignItems: "center" as const, justifyContent: "center" as const },
+    avatarText: { fontSize: 11, fontWeight: "700" as const },
+    rowMain: { flex: 1, minWidth: 0, gap: 2 },
+    rowTitle: { color: c.foreground, fontSize: 14 },
+    rowSub: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, overflow: "hidden" as const },
+    muted: { color: c.foregroundMuted, fontSize: 12 },
+    section: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, paddingHorizontal: 6, paddingTop: 14, paddingBottom: 6 },
+    sectionText: { color: c.foregroundMuted, fontSize: 13 },
+    top: { flexDirection: compact ? ("column" as const) : ("row" as const), justifyContent: "space-between" as const, gap: 12, zIndex: 10 },
+    title: { color: c.foreground, fontSize: 20, fontWeight: "600" as const },
+    sub: { color: c.foregroundMuted, fontSize: 13, marginTop: 2 },
+    buttons: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6 },
+    button: { ...button, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2 },
+    buttonText: { color: c.foreground, fontSize: 13 },
+    filled: { ...button, backgroundColor: c.accent },
+    filledText: { color: c.accentForeground, fontSize: 13, fontWeight: "600" as const },
+    danger: { ...button, backgroundColor: c.statusDanger },
+    disabled: { opacity: 0.5 },
+    menu: {
+      position: "absolute" as const,
+      top: 36,
+      right: 0,
+      minWidth: 220,
+      paddingVertical: 4,
       borderRadius: 8,
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: 6,
-      backgroundColor: theme.colors.accent,
-    },
-    buttonText: { color: theme.colors.accentForeground, fontSize: 14, fontWeight: "600" as const },
-    restart: { alignSelf: "flex-start" as const, minHeight: 32, marginTop: "auto" as const },
-    error: { color: theme.colors.statusDanger, fontSize: 13 },
-    archivedToggle: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, alignSelf: "flex-start" as const },
-    sectionTitle: { color: theme.colors.foregroundMuted, fontSize: 14, fontWeight: "600" as const },
-    archivedRow: {
-      flexDirection: "row" as const,
-      alignItems: "center" as const,
-      gap: 12,
-      padding: 12,
-      borderRadius: 10,
       borderWidth: 1,
-      borderColor: theme.colors.border,
+      borderColor: c.border,
+      backgroundColor: c.surface1,
     },
-    archivedText: { flex: 1, gap: 2 },
-    secondary: { backgroundColor: theme.colors.surface2 },
-    secondaryText: { color: theme.colors.foreground, fontSize: 14 },
-    danger: { backgroundColor: theme.colors.statusDanger },
-    muted: { color: theme.colors.foregroundMuted, fontSize: 14 },
+    menuItem: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, paddingHorizontal: 12, minHeight: 34 },
+    menuText: { color: c.foreground, fontSize: 13 },
+    tabs: { flexDirection: "row" as const, gap: 20, borderBottomWidth: 1, borderBottomColor: c.border, marginTop: 6 },
+    tab: { paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: "transparent", marginBottom: -1 },
+    tabOn: { borderBottomColor: c.foreground },
+    tabText: { color: c.foregroundMuted, fontSize: 13 },
+    tabTextOn: { color: c.foreground },
+    metrics: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 10, marginVertical: 4 },
+    metric: {
+      flexGrow: 1,
+      flexBasis: compact ? ("40%" as const) : 0,
+      padding: 12,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface1,
+    },
+    metricValue: { color: c.foreground, fontSize: 20, fontWeight: "600" as const, marginTop: 2 },
+    callout: { gap: 6, padding: 14, borderRadius: 8, borderWidth: 1, backgroundColor: c.surface1, alignItems: "flex-start" as const },
+    calloutLabel: { fontSize: 12, fontWeight: "600" as const },
+    body: { color: c.foreground, fontSize: 14 },
+    note: { color: c.foregroundMuted, fontSize: 13 },
+    error: { color: c.statusDanger, fontSize: 13 },
+    empty: { flex: 1, alignItems: "center" as const, justifyContent: "center" as const, gap: 8, minHeight: 320 },
+    facts: { borderRadius: 8, borderWidth: 1, borderColor: c.border },
+    fact: { paddingVertical: 8, paddingHorizontal: 12, color: c.foreground, fontSize: 13 },
+    factLine: { borderTopWidth: 1, borderTopColor: c.border },
+    modalButtons: { flexDirection: "row" as const, gap: 8 },
+    back: { flexDirection: "row" as const, alignItems: "center" as const, gap: 4, alignSelf: "flex-start" as const, minHeight: 32 },
   };
 }
+
+const ago = (t: Translate, iso: string) => {
+  const age = agoParts(Date.now() - Date.parse(iso));
+  return t(`age.${age.unit}`, { n: age.n });
+};
+const dollars = (usd: number | null) => (usd === null ? "—" : `$${usd.toFixed(2)}`);
 
 /**
  * Whether the stream's coordinator is gone or archived, read from the daemon: the app's agent list
  * leaves archived agents out, so it cannot tell an archived coordinator from one not loaded yet.
  */
-function useCoordinatorStopped(stream: StreamRecord): boolean {
+function useCoordinatorStopped(stream: StreamRecord | undefined): boolean {
   const paseo = usePaseo();
   const query = useQuery({
-    queryKey: ["streams", "coordinator", stream.coordinatorId ?? ""],
+    queryKey: ["streams", "coordinator", stream?.coordinatorId ?? ""],
     queryFn: async () => {
-      if (!stream.coordinatorId) return null;
+      if (!stream?.coordinatorId) return null;
       const agent = (await paseo.agents.ref(stream.coordinatorId).refresh())?.agent;
       return agent ? { archivedAt: agent.archivedAt ?? null } : null;
     },
+    enabled: Boolean(stream),
   });
-  return query.isSuccess && coordinatorStopped(stream, query.data);
+  return Boolean(stream) && query.isSuccess && coordinatorStopped(stream!, query.data);
 }
 
-/** A stream whose coordinator stopped: its title, that it stopped, and a Restart button. */
-function StoppedCard(props: { stream: StreamRecord; styles: Styles; theme: PluginTheme; onStreamsChanged: () => void }) {
-  const { stream, styles, theme, onStreamsChanged } = props;
-  const { t } = useTranslation(messages);
-  const queryClient = useQueryClient();
-  const restart = useRpc(streamRestartRpc);
-  const mutation = useMutation({
-    mutationFn: () => restart({ name: stream.name }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["streams"] });
-      onStreamsChanged();
-    },
-  });
-  return (
-    <View style={styles.card}>
-      <Text style={styles.name} numberOfLines={1}>
-        {streamTitle(stream)}
-      </Text>
-      {stream.pausedAt ? <PausedBadge theme={theme} /> : null}
-      <Text style={styles.goal}>{t("screen.coordinatorStopped")}</Text>
-      {mutation.error ? <Text style={styles.error}>{mutation.error.message}</Text> : null}
-      <Press
-        accessibilityRole="button"
-        accessibilityLabel={t("screen.restartStream", { name: streamTitle(stream) })}
-        accessibilityState={{ disabled: mutation.isPending }}
-        disabled={mutation.isPending}
-        style={[styles.button, styles.restart, mutation.isPending && { opacity: 0.5 }]}
-        onPress={() => mutation.mutate()}
-      >
-        <Icon name="RotateCcw" size={14} color={theme.colors.accentForeground} />
-        <Text style={styles.buttonText}>{mutation.isPending ? t("restart.busy") : t("restart.button")}</Text>
-      </Press>
-    </View>
-  );
-}
-
-function StreamCard(props: { stream: StreamRecord; styles: Styles; theme: PluginTheme; onOpen: OpenStream; onStreamsChanged: () => void }) {
-  const { stream, styles, theme, onOpen, onStreamsChanged } = props;
-  const stopped = useCoordinatorStopped(stream);
-  if (stopped) return <StoppedCard stream={stream} styles={styles} theme={theme} onStreamsChanged={onStreamsChanged} />;
-  return <LiveCard stream={stream} styles={styles} theme={theme} onOpen={onOpen} />;
-}
-
-function LiveCard(props: { stream: StreamRecord; styles: Styles; theme: PluginTheme; onOpen: OpenStream }) {
-  const { stream, styles, theme, onOpen } = props;
-  const { t } = useTranslation(messages);
-  const [coordinatorRef] = useAgents({ where: (agent) => agent.id === stream.coordinatorId });
+/** The stream's coordinator, its threads by group and when it or a thread last did something. */
+function useStreamActivity(stream: StreamRecord | undefined) {
+  const [coordinatorRef] = useAgents({ where: (agent) => Boolean(stream?.coordinatorId) && agent.id === stream?.coordinatorId });
   const coordinator = useAgent(coordinatorRef ?? "", (agent) => ({
     id: agent.id,
     parentAgentId: agent.parentAgentId,
     labels: agent.labels,
     lastActivityAt: agent.lastActivityAt,
   }));
-  const { ordered } = useStreamThreads(coordinator);
+  const threads = useStreamThreads(coordinator);
   const [latestRef] = useAgents({
     where: (agent) => coordinator !== null && isThreadOf(agent, coordinator),
     orderBy: ["lastActivityAt", "desc"],
   });
   const latestThreadAt = useAgent(latestRef ?? "", (agent) => agent.lastActivityAt);
   const last = [coordinator?.lastActivityAt, latestThreadAt].filter((at): at is string => Boolean(at)).sort().at(-1);
-  const age = last ? agoParts(Date.now() - Date.parse(last)) : null;
-  const openable = Boolean(stream.workspaceId && stream.coordinatorId);
-  return (
-    <Press
-      accessibilityRole="button"
-      accessibilityLabel={t("screen.openStream", { name: streamTitle(stream) })}
-      accessibilityState={{ disabled: !openable }}
-      disabled={!openable}
-      style={styles.card}
-      hoverStyle={styles.cardHover}
-      onPress={() => onOpen(stream)}
-    >
-      <Text style={styles.name} numberOfLines={1}>
-        {streamTitle(stream)}
-      </Text>
-      {stream.pausedAt ? <PausedBadge theme={theme} /> : null}
-      {openable && ordered.length === 0 ? <Text style={styles.goal}>{t("screen.noThreads")}</Text> : null}
-      {ordered.map(({ group, items }) => (
-        <View key={group} style={styles.groupRow}>
-          <View style={[styles.ring, { borderColor: ringColor(theme, group) }]} />
-          <Text style={styles.goal}>
-            {t(`group.${group}`)} · {items.length}
-          </Text>
-        </View>
-      ))}
-      {age ? <Text style={styles.meta}>{t("screen.lastActivity", { age: t(`age.${age.unit}`, { n: age.n }) })}</Text> : null}
-    </Press>
-  );
+  const count = (group: Group) => threads.ordered.find((entry) => entry.group === group)?.items.length ?? 0;
+  return { coordinator, ...threads, last, waiting: count("waiting"), working: count("working") };
 }
 
-/** One archived stream: Reopen, or Delete after a confirmation that says what it removes and what it leaves. */
-function ArchivedRow(props: { stream: ArchivedStream; styles: Styles; onReopened: OpenStream; onStreamsChanged: () => void }) {
-  const { stream, styles, onReopened, onStreamsChanged } = props;
-  const { t } = useTranslation(messages);
+function useStreamsChanged(onStreamsChanged: () => void) {
   const queryClient = useQueryClient();
-  const unarchive = useRpc(streamUnarchiveRpc);
-  const remove = useRpc(streamDeleteRpc);
-  const [confirming, setConfirming] = useState(false);
-  const done = async () => {
+  return async () => {
     await queryClient.invalidateQueries({ queryKey: ["streams"] });
     onStreamsChanged();
   };
-  const reopen = useMutation({
-    mutationFn: () => unarchive({ folder: stream.folder }),
-    onSuccess: async (record) => {
-      await done();
-      onReopened(record);
-    },
-  });
-  const deletion = useMutation({ mutationFn: () => remove({ folder: stream.folder }), onSuccess: done });
-  const title = streamTitle(stream);
-  const age = agoParts(Date.now() - Date.parse(stream.archivedAt));
-  const busy = reopen.isPending || deletion.isPending;
-  const error = reopen.error ?? deletion.error;
+}
+
+/** A small rounded square with the stream's initial, its colour fixed by the folder name. */
+function Avatar({ name, title, theme, styles, muted }: { name: string; title: string; theme: PluginTheme; styles: Styles; muted?: boolean }) {
+  const c = theme.colors;
+  const palette = [
+    { bg: c.statusSuccess, fg: c.surface0 },
+    { bg: c.statusWarning, fg: c.surface0 },
+    { bg: c.accent, fg: c.accentForeground },
+    { bg: c.foregroundMuted, fg: c.surface0 },
+    { bg: c.statusDanger, fg: c.accentForeground },
+  ];
+  const colour = muted ? { bg: c.surface2, fg: c.foregroundMuted } : palette[avatarIndex(name, palette.length)];
   return (
-    <View style={styles.archivedRow}>
-      <View style={styles.archivedText}>
-        <Text style={styles.name} numberOfLines={1}>
-          {confirming ? t("remove.title", { name: title }) : title}
-        </Text>
-        <Text style={styles.goal}>
-          {confirming ? t("remove.body") : [stream.goal, t("archived.archivedAt", { age: t(`age.${age.unit}`, { n: age.n }) })].filter(Boolean).join(" · ")}
-        </Text>
-        {error ? <Text style={styles.error}>{error.message}</Text> : null}
-      </View>
-      {confirming ? (
-        <>
-          <Press accessibilityRole="button" style={[styles.button, styles.secondary]} onPress={() => setConfirming(false)}>
-            <Text style={styles.secondaryText}>{t("cancel")}</Text>
-          </Press>
-          <Press
-            accessibilityRole="button"
-            accessibilityState={{ disabled: busy }}
-            disabled={busy}
-            style={[styles.button, styles.danger, busy && { opacity: 0.5 }]}
-            onPress={() => deletion.mutate()}
-          >
-            <Text style={[styles.buttonText, { color: "#fff" }]}>{deletion.isPending ? t("remove.busy") : t("remove.confirm")}</Text>
-          </Press>
-        </>
-      ) : (
-        <>
-          <Press
-            accessibilityRole="button"
-            accessibilityLabel={t("archived.deleteLabel", { name: title })}
-            disabled={busy}
-            style={[styles.button, styles.secondary]}
-            onPress={() => setConfirming(true)}
-          >
-            <Text style={styles.secondaryText}>{t("remove.confirm")}</Text>
-          </Press>
-          <Press
-            accessibilityRole="button"
-            accessibilityLabel={t("archived.reopenLabel", { name: title })}
-            accessibilityState={{ disabled: busy }}
-            disabled={busy}
-            style={[styles.button, busy && { opacity: 0.5 }]}
-            onPress={() => reopen.mutate()}
-          >
-            <Text style={styles.buttonText}>{reopen.isPending ? t("archived.reopening") : t("archived.reopen")}</Text>
-          </Press>
-        </>
-      )}
+    <View style={[styles.avatar, { backgroundColor: colour.bg }]}>
+      <Text style={[styles.avatarText, { color: colour.fg }]}>{initialOf(title)}</Text>
     </View>
   );
 }
 
-/** Archived streams under a toggle, collapsed until opened. */
-function ArchivedSection(props: { styles: Styles; theme: PluginTheme; onReopened: OpenStream; onStreamsChanged: () => void }) {
-  const { styles, theme, onReopened, onStreamsChanged } = props;
+function Row(props: {
+  label: string;
+  selected: boolean;
+  styles: Styles;
+  onPress: () => void;
+  avatar: ReactNode;
+  title: string;
+  muted?: boolean;
+  sub: ReactNode;
+  time: string | null;
+}) {
+  const { label, selected, styles, onPress, avatar, title, muted, sub, time } = props;
+  return (
+    <Press
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      style={[styles.row, selected && styles.rowSelected]}
+      hoverStyle={selected ? undefined : styles.rowHover}
+      pressScale={0.985}
+      onPress={onPress}
+    >
+      {avatar}
+      <View style={styles.rowMain}>
+        <Text style={[styles.rowTitle, muted && { color: styles.muted.color }]} numberOfLines={1}>
+          {title}
+        </Text>
+        <View style={styles.rowSub}>{sub}</View>
+      </View>
+      {time ? <Text style={styles.muted}>{time}</Text> : null}
+    </Press>
+  );
+}
+
+function StreamRow(props: { stream: StreamRecord; selected: boolean; theme: PluginTheme; styles: Styles; onSelect: () => void }) {
+  const { stream, selected, theme, styles, onSelect } = props;
+  const { t } = useTranslation(messages);
+  const stopped = useCoordinatorStopped(stream);
+  const activity = useStreamActivity(stream);
+  const title = streamTitle(stream);
+  const counts = [
+    activity.working ? t("list.working", { count: activity.working }) : null,
+    activity.total ? t("list.threads", { count: activity.total }) : null,
+  ].filter(Boolean);
+  return (
+    <Row
+      label={t("list.select", { name: title })}
+      selected={selected}
+      styles={styles}
+      onPress={onSelect}
+      avatar={<Avatar name={stream.name} title={title} theme={theme} styles={styles} />}
+      title={title}
+      sub={
+        <>
+          {stopped ? <WorkspaceRowBadge icon="CircleStop" label={t("screen.coordinatorStopped")} tone="danger" /> : null}
+          {stream.pausedAt ? <WorkspaceRowBadge icon="Pause" label={t("pause.badge")} tone="warning" /> : null}
+          {activity.waiting ? <WorkspaceRowBadge label={t("list.needsReply", { count: activity.waiting })} tone="warning" /> : null}
+          <Text style={styles.muted} numberOfLines={1}>
+            {counts.length ? counts.join(" · ") : stopped ? "" : t("screen.noThreads")}
+          </Text>
+        </>
+      }
+      time={activity.last ? ago(t, activity.last) : null}
+    />
+  );
+}
+
+/** Archived streams under a toggle, collapsed until opened, in muted text. */
+function ArchivedSection(props: {
+  streams: ArchivedStream[];
+  selection: Selection | null;
+  theme: PluginTheme;
+  styles: Styles;
+  onSelect: (selection: Selection) => void;
+}) {
+  const { streams, selection, theme, styles, onSelect } = props;
   const { t } = useTranslation(messages);
   const [open, setOpen] = useState(false);
-  const archived = useRpc(streamsArchivedRpc);
-  const query = useQuery({ queryKey: ["streams", "archived"], queryFn: () => archived({}) });
-  if (query.error) return <Text style={styles.error}>{t("archived.readError", { message: query.error.message })}</Text>;
-  const streams = query.data?.streams ?? [];
   if (streams.length === 0) return null;
   return (
-    <View style={{ gap: 10 }}>
+    <View>
       <Press
         accessibilityRole="button"
         accessibilityLabel={t("archived.toggle")}
         accessibilityState={{ expanded: open }}
-        style={styles.archivedToggle}
+        style={styles.section}
         onPress={() => setOpen(!open)}
       >
-        <Icon name={open ? "ChevronDown" : "ChevronRight"} size={16} color={theme.colors.foregroundMuted} />
-        <Text style={styles.sectionTitle}>{t("archived.heading", { count: streams.length })}</Text>
+        <Text style={styles.sectionText}>{t("archived.heading", { count: streams.length })}</Text>
+        <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={theme.colors.foregroundMuted} />
       </Press>
       {open
-        ? streams.map((stream) => (
-            <ArchivedRow key={stream.folder} stream={stream} styles={styles} onReopened={onReopened} onStreamsChanged={onStreamsChanged} />
-          ))
+        ? streams.map((stream) => {
+            const title = streamTitle(stream);
+            return (
+              <Row
+                key={stream.folder}
+                label={t("list.select", { name: title })}
+                selected={selection?.kind === "archived" && selection.folder === stream.folder}
+                styles={styles}
+                onPress={() => onSelect({ kind: "archived", folder: stream.folder })}
+                avatar={<Avatar name={stream.name} title={title} theme={theme} styles={styles} muted />}
+                title={title}
+                muted
+                sub={
+                  <Text style={styles.muted} numberOfLines={1}>
+                    {stream.goal}
+                  </Text>
+                }
+                time={ago(t, stream.archivedAt)}
+              />
+            );
+          })
         : null}
     </View>
   );
 }
 
+/** The "⋯" menu beside Open. */
+function MoreMenu(props: { title: string; items: { icon: string; label: string; onPress: () => void }[]; theme: PluginTheme; styles: Styles }) {
+  const { title, items, theme, styles } = props;
+  const { t } = useTranslation(messages);
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ zIndex: 10 }}>
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={t("preview.more", { name: title })}
+        accessibilityState={{ expanded: open }}
+        style={styles.button}
+        onPress={() => setOpen(!open)}
+      >
+        <Icon name="Ellipsis" size={16} color={theme.colors.foreground} />
+      </Press>
+      {open ? (
+        <View style={styles.menu} accessibilityRole="menu">
+          {items.map((item) => (
+            <Press
+              key={item.label}
+              accessibilityRole="menuitem"
+              style={styles.menuItem}
+              hoverStyle={styles.rowSelected}
+              pressScale={1}
+              onPress={() => {
+                setOpen(false);
+                item.onPress();
+              }}
+            >
+              <Icon name={item.icon} size={14} color={theme.colors.foregroundMuted} />
+              <Text style={styles.menuText}>{item.label}</Text>
+            </Press>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function Header(props: { title: string; sub: string; styles: Styles; children?: ReactNode }) {
+  const { title, sub, styles, children } = props;
+  return (
+    <View style={styles.top}>
+      <View style={{ flexShrink: 1 }}>
+        <Text style={styles.title} numberOfLines={2}>
+          {title}
+        </Text>
+        {sub ? <Text style={styles.sub}>{sub}</Text> : null}
+      </View>
+      {children ? <View style={styles.buttons}>{children}</View> : null}
+    </View>
+  );
+}
+
+function Metric({ label, value, color, styles }: { label: string; value: string; color?: string; styles: Styles }) {
+  return (
+    <View style={styles.metric}>
+      <Text style={styles.muted}>{label}</Text>
+      <Text style={[styles.metricValue, color ? { color } : null]} numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+/** A thread waiting on the user: what it asked (or that it needs approval or stopped), and a way to answer. */
+function AskCard(props: { reference: AgentRef; theme: PluginTheme; styles: Styles; onOpen: (id: string, workspaceId: string) => void }) {
+  const { reference, theme, styles, onOpen } = props;
+  const { t } = useTranslation(messages);
+  const thread = useAgent(reference, (agent) => ({
+    id: agent.id,
+    title: agent.title,
+    workspaceId: agent.workspaceId,
+    question: waitingQuestionOf(agent.metadata),
+    failed: agent.status === "error" || agent.attentionReason === "error",
+    lastActivityAt: agent.lastActivityAt,
+  }));
+  if (!thread) return null;
+  const text = thread.question ?? (thread.failed ? t("summary.failed") : t("summary.approval"));
+  return (
+    <View style={[styles.callout, { borderColor: theme.colors.statusWarning }]}>
+      <Text style={[styles.calloutLabel, { color: theme.colors.statusWarning }]}>
+        {t("preview.asked", { title: thread.title ?? t("usage.untitled"), age: ago(t, thread.lastActivityAt) })}
+      </Text>
+      <Text style={styles.body}>{text}</Text>
+      <Press accessibilityRole="button" style={styles.button} onPress={() => onOpen(thread.id, thread.workspaceId)}>
+        <Text style={styles.buttonText}>{t("preview.goAnswer")}</Text>
+      </Press>
+    </View>
+  );
+}
+
+function repoNames(repos: readonly string[]): string[] {
+  return repos.map((repo) => repo.replace(/\/+$/, "").split("/").at(-1) ?? repo);
+}
+
+function LivePreview(props: {
+  client: PluginClientContext;
+  stream: StreamRecord;
+  stopped: boolean;
+  tab: Tab;
+  onTab: (tab: Tab) => void;
+  onConfirm: (kind: Confirm) => void;
+  onBringIn: () => void;
+  onOpen: OpenStream;
+  onStreamsChanged: () => void;
+  navigation: Navigation;
+  theme: PluginTheme;
+  compact: boolean;
+  styles: Styles;
+}) {
+  const { client, stream, stopped, tab, onTab, onConfirm, onBringIn, onOpen, onStreamsChanged, navigation, theme, compact, styles } = props;
+  const { t } = useTranslation(messages);
+  const toast = useToast();
+  const changed = useStreamsChanged(onStreamsChanged);
+  const activity = useStreamActivity(stream);
+  const files = useStreamFiles(stream.name);
+  const readUsage = useRpc(streamUsageRpc);
+  const usage = useQuery({ queryKey: ["streams", "usage", stream.name], queryFn: () => readUsage({ name: stream.name }) });
+  const pauseRpc = useRpc(streamPauseRpc);
+  const resumeRpc = useRpc(streamResumeRpc);
+  const restartRpc = useRpc(streamRestartRpc);
+  const pause = useMutation({
+    mutationFn: (paused: boolean) => (paused ? resumeRpc({ name: stream.name }) : pauseRpc({ name: stream.name })),
+    onSuccess: async (_result, paused) => {
+      await changed();
+      toast.show(paused ? t("pause.resumed") : t("pause.paused"), { variant: "success" });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const restart = useMutation({ mutationFn: () => restartRpc({ name: stream.name }), onSuccess: changed });
+  const title = streamTitle(stream);
+  const workspaceId = stream.workspaceId ?? "";
+  const openable = Boolean(stream.workspaceId && stream.coordinatorId) && !stopped;
+  const openRow = (threadId: string, threadWorkspaceId: string) =>
+    openThread(client, navigation, {
+      threadId,
+      threadWorkspaceId,
+      coordinatorId: stream.coordinatorId ?? "",
+      coordinatorWorkspaceId: workspaceId,
+    });
+  const openWorkspace = () => navigation?.openWorkspace({ workspaceId });
+  const paused = Boolean(stream.pausedAt);
+  const waitingItems = activity.ordered.find((entry) => entry.group === "waiting")?.items ?? [];
+  const artifacts = files.data?.artifacts ?? [];
+  const tabLabel = (name: Tab) =>
+    name === "threads"
+      ? t("tab.threads", { count: activity.total })
+      : name === "artifacts"
+        ? t("tab.artifacts", { count: artifacts.length })
+        : t("tab.summary");
+
+  return (
+    <>
+      <Header title={title} sub={[stream.goal, ...repoNames(stream.repos)].filter(Boolean).join(" · ")} styles={styles}>
+        {stopped ? null : (
+          <Press
+            accessibilityRole="button"
+            accessibilityState={{ disabled: pause.isPending }}
+            disabled={pause.isPending}
+            style={[styles.button, pause.isPending && styles.disabled]}
+            onPress={() => pause.mutate(paused)}
+          >
+            <Icon name={paused ? "Play" : "Pause"} size={14} color={theme.colors.foreground} />
+            <Text style={styles.buttonText}>{paused ? t("pause.resumeButton") : t("pause.button")}</Text>
+          </Press>
+        )}
+        <MoreMenu
+          title={title}
+          theme={theme}
+          styles={styles}
+          items={[
+            { icon: "Pencil", label: t("preview.rename"), onPress: () => client.openScreen({ screenId: "settings", params: { name: stream.name } }) },
+            { icon: "RotateCcw", label: t("restart.menu"), onPress: () => onConfirm("restart") },
+            { icon: "Import", label: t("bringIn.menu"), onPress: onBringIn },
+            { icon: "Archive", label: t("archive.menu"), onPress: () => onConfirm("archive") },
+            { icon: "Trash2", label: t("remove.button"), onPress: () => onConfirm("remove") },
+          ]}
+        />
+        {stopped ? null : (
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel={t("screen.openStream", { name: title })}
+            accessibilityState={{ disabled: !openable }}
+            disabled={!openable}
+            style={[styles.filled, !openable && styles.disabled]}
+            onPress={() => onOpen(stream)}
+          >
+            <Text style={styles.filledText}>{t("preview.open")}</Text>
+          </Press>
+        )}
+      </Header>
+
+      {stopped ? (
+        <View style={[styles.callout, { borderColor: theme.colors.statusDanger }]}>
+          <Text style={[styles.calloutLabel, { color: theme.colors.statusDanger }]}>{t("screen.coordinatorStopped")}</Text>
+          <Text style={styles.body}>{t("preview.stoppedBody")}</Text>
+          {restart.error ? <Text style={styles.error}>{restart.error.message}</Text> : null}
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel={t("screen.restartStream", { name: title })}
+            accessibilityState={{ disabled: restart.isPending }}
+            disabled={restart.isPending}
+            style={[styles.filled, restart.isPending && styles.disabled]}
+            onPress={() => restart.mutate()}
+          >
+            <Icon name="RotateCcw" size={14} color={theme.colors.accentForeground} />
+            <Text style={styles.filledText}>{restart.isPending ? t("restart.busy") : t("restart.button")}</Text>
+          </Press>
+        </View>
+      ) : null}
+
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {TABS.map((name) => (
+          <Press
+            key={name}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === name }}
+            style={[styles.tab, tab === name && styles.tabOn]}
+            pressScale={1}
+            onPress={() => onTab(name)}
+          >
+            <Text style={[styles.tabText, tab === name && styles.tabTextOn]}>{tabLabel(name)}</Text>
+          </Press>
+        ))}
+      </View>
+
+      {tab === "summary" ? (
+        <>
+          <View style={styles.metrics}>
+            <Metric
+              label={t("preview.needsReply")}
+              value={String(activity.waiting)}
+              color={activity.waiting ? theme.colors.statusWarning : undefined}
+              styles={styles}
+            />
+            <Metric label={t("group.working")} value={String(activity.working)} styles={styles} />
+            <Metric label={t("preview.cost")} value={usage.data ? dollars(usage.data.totalUsd) : usage.isPending ? "…" : "—"} styles={styles} />
+            <Metric
+              label={t("preview.lastActivity")}
+              value={activity.last ? t("screen.lastActivity", { age: ago(t, activity.last) }) : "—"}
+              styles={styles}
+            />
+          </View>
+          {waitingItems.length ? (
+            waitingItems.map((reference) => (
+              <AskCard key={reference.key} reference={reference} theme={theme} styles={styles} onOpen={openRow} />
+            ))
+          ) : (
+            <Text style={styles.note}>{t("preview.nothingWaiting")}</Text>
+          )}
+          {workspaceId ? <ArtifactsRow files={artifacts} theme={theme} workspaceId={workspaceId} onOpened={openWorkspace} /> : null}
+        </>
+      ) : null}
+
+      {tab === "threads" ? (
+        activity.total ? (
+          <ThreadGroups
+            ordered={activity.ordered}
+            pullRequests={activity.pullRequests}
+            theme={theme}
+            compact={compact}
+            onOpen={openRow}
+          />
+        ) : (
+          <Text style={styles.note}>{t("panel.empty")}</Text>
+        )
+      ) : null}
+
+      {tab === "artifacts" ? (
+        files.data && workspaceId ? (
+          <ContextTab
+            folder={files.data.folder}
+            context={files.data.context}
+            artifacts={files.data.artifacts}
+            theme={theme}
+            workspaceId={workspaceId}
+            onOpened={openWorkspace}
+          />
+        ) : (
+          <Text style={files.error ? styles.error : styles.note}>
+            {files.error ? t("panel.folderError", { message: files.error.message }) : t("loading")}
+          </Text>
+        )
+      ) : null}
+    </>
+  );
+}
+
+function ArchivedPreview(props: {
+  stream: ArchivedStream;
+  onConfirm: (kind: Confirm) => void;
+  onReopened: OpenStream;
+  onStreamsChanged: () => void;
+  styles: Styles;
+}) {
+  const { stream, onConfirm, onReopened, onStreamsChanged, styles } = props;
+  const { t } = useTranslation(messages);
+  const changed = useStreamsChanged(onStreamsChanged);
+  const unarchive = useRpc(streamUnarchiveRpc);
+  const reopen = useMutation({
+    mutationFn: () => unarchive({ folder: stream.folder }),
+    onSuccess: async (record) => {
+      await changed();
+      onReopened(record);
+    },
+  });
+  const title = streamTitle(stream);
+  return (
+    <>
+      <Header
+        title={title}
+        sub={[stream.goal, t("archived.archivedAt", { age: ago(t, stream.archivedAt) })].filter(Boolean).join(" · ")}
+        styles={styles}
+      />
+      <Text style={styles.note}>{t("preview.archivedNote")}</Text>
+      {reopen.error ? <Text style={styles.error}>{reopen.error.message}</Text> : null}
+      <View style={styles.buttons}>
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel={t("archived.deleteLabel", { name: title })}
+          disabled={reopen.isPending}
+          style={styles.button}
+          onPress={() => onConfirm("remove")}
+        >
+          <Text style={styles.buttonText}>{t("remove.button")}</Text>
+        </Press>
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel={t("archived.reopenLabel", { name: title })}
+          accessibilityState={{ disabled: reopen.isPending }}
+          disabled={reopen.isPending}
+          style={[styles.filled, reopen.isPending && styles.disabled]}
+          onPress={() => reopen.mutate()}
+        >
+          <Text style={styles.filledText}>{reopen.isPending ? t("archived.reopening") : t("archived.reopen")}</Text>
+        </Press>
+      </View>
+    </>
+  );
+}
+
+/**
+ * Asks before archiving (stops the agents, keeps the folder), deleting (removes the folder for good,
+ * archiving a live stream first) or restarting the coordinator.
+ */
+function ConfirmModal(props: {
+  kind: Confirm;
+  title: string;
+  target: { name: string } | { folder: string };
+  onClose: () => void;
+  onDone: () => Promise<void>;
+  theme: PluginTheme;
+  styles: Styles;
+}) {
+  const { kind, title, target, onClose, onDone, theme, styles } = props;
+  const { t } = useTranslation(messages);
+  const archive = useRpc(streamArchiveRpc);
+  const remove = useRpc(streamDeleteRpc);
+  const restart = useRpc(streamRestartRpc);
+  const mutation = useMutation({
+    mutationFn: async () => {
+      if (kind === "remove") await remove(target);
+      else if ("name" in target) await (kind === "archive" ? archive(target) : restart(target));
+    },
+    onSuccess: async () => {
+      onClose();
+      await onDone();
+    },
+  });
+  const destructive = kind !== "restart";
+  return (
+    <Modal title={t(`${kind}.title`, { name: title })} open onOpenChange={(open) => (open ? null : onClose())}>
+      <Modal.Content>
+        <Text style={styles.note}>{t(`${kind}.body`)}</Text>
+        {kind === "remove" ? (
+          <View style={styles.facts}>
+            <Text style={[styles.fact, { color: theme.colors.foregroundMuted }]}>{t("remove.untouched")}</Text>
+            <Text style={[styles.fact, styles.factLine]}>{t("remove.untouchedRepos")}</Text>
+            <Text style={[styles.fact, styles.factLine]}>{t("remove.untouchedContext")}</Text>
+          </View>
+        ) : null}
+        {mutation.error ? <Text style={styles.error}>{mutation.error.message}</Text> : null}
+        <View style={styles.modalButtons}>
+          <Press accessibilityRole="button" style={[styles.button, { flex: 1 }]} onPress={onClose}>
+            <Text style={styles.buttonText}>{t("cancel")}</Text>
+          </Press>
+          <Press
+            accessibilityRole="button"
+            accessibilityState={{ disabled: mutation.isPending }}
+            disabled={mutation.isPending}
+            style={[destructive ? styles.danger : styles.filled, { flex: 1 }, mutation.isPending && styles.disabled]}
+            onPress={() => mutation.mutate()}
+          >
+            <Text style={styles.filledText}>{mutation.isPending ? t(`${kind}.busy`) : kind === "restart" ? t("restart.button") : t(`${kind}.confirm`)}</Text>
+          </Press>
+        </View>
+      </Modal.Content>
+    </Modal>
+  );
+}
+
 export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged: () => void) {
   return function StreamsScreen({ theme, layout, navigation, params }: PluginScreenProps) {
-    const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
+    const compact = layout.compact;
+    const styles = useMemo(() => makeStyles(theme, compact), [theme, compact]);
     const { t } = useTranslation(messages);
+    const toast = useToast();
+    const changed = useStreamsChanged(onStreamsChanged);
     const [dialogOpen, setDialogOpen] = useState(false);
+    const [chosen, setChosen] = useState<Selection | null>(null);
+    const [tab, setTab] = useState<Tab>("summary");
+    // Compact layouts show the list or the preview, never both.
+    const [previewing, setPreviewing] = useState(false);
+    const [confirm, setConfirm] = useState<Confirm | null>(null);
+    const [bringingIn, setBringingIn] = useState(false);
+    const bringIn = useRpc(streamBringInRpc);
     const list = useRpc(streamsListRpc);
     const query = useQuery({ queryKey: ["streams", "list"], queryFn: () => list({}) });
+    const readArchived = useRpc(streamsArchivedRpc);
+    const archivedQuery = useQuery({ queryKey: ["streams", "archived"], queryFn: () => readArchived({}) });
+    const live = query.data?.streams ?? [];
+    const archived = archivedQuery.data?.streams ?? [];
+    const selection = query.data ? selectionFor(live, archived, chosen) : null;
+    const liveStream = selection?.kind === "live" ? live.find((stream) => stream.name === selection.name) : undefined;
+    const archivedStream = selection?.kind === "archived" ? archived.find((stream) => stream.folder === selection.folder) : undefined;
+    const stopped = useCoordinatorStopped(liveStream);
+    const pane = paneFor(selection, stopped);
 
     const openStream: OpenStream = (stream) => {
       if (!stream.workspaceId || !stream.coordinatorId) return;
       showStream(client, navigation, { workspaceId: stream.workspaceId, coordinatorId: stream.coordinatorId });
+    };
+    const select = (next: Selection) => {
+      setChosen(next);
+      setTab("summary");
+      setPreviewing(true);
     };
 
     // Buttons without navigation (the header menu, a thread's header and pills, chat lines) open this
@@ -341,40 +792,135 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
       } else openStream(stream);
     });
 
-    return (
-      <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
-        <View style={styles.header}>
-          <Text style={styles.title}>{t("streams")}</Text>
-          <Press accessibilityRole="button" style={styles.button} onPress={() => setDialogOpen(true)}>
-            <Icon name="Plus" size={16} color={theme.colors.accentForeground} />
-            <Text style={styles.buttonText}>{t("newStream")}</Text>
+    // { select: <stream>, tab?, confirm?, at } previews a stream, on a tab, or asks to archive or delete it.
+    const selected = useRef<string | null>(null);
+    useEffect(() => {
+      const target = selectionFromParams(params);
+      const key = `${params.select}|${params.at ?? ""}`;
+      if (!target || selected.current === key) return;
+      selected.current = key;
+      setChosen(target);
+      setTab(tabFromParam(params.tab));
+      setPreviewing(true);
+      const kind = params.confirm;
+      setConfirm(kind === "archive" || kind === "remove" || kind === "restart" ? kind : null);
+    });
+
+    const leftPane = (
+      <ScrollView style={styles.left} contentContainerStyle={styles.leftBody}>
+        <View style={styles.leftTop}>
+          <Text style={styles.leftTitle}>{t("streams")}</Text>
+          <Press accessibilityRole="button" accessibilityLabel={t("newStream")} style={styles.filled} onPress={() => setDialogOpen(true)}>
+            <Icon name="Plus" size={14} color={theme.colors.accentForeground} />
+            {compact ? null : <Text style={styles.filledText}>{t("newStream")}</Text>}
           </Press>
         </View>
-        {query.isPending ? <Text style={styles.muted}>{t("screen.loadingStreams")}</Text> : null}
-        {query.error ? <Text style={styles.error}>{t("screen.readError", { message: query.error.message })}</Text> : null}
-        {query.data ? (
-          <View style={styles.grid}>
-            {query.data.streams.map((stream) => (
-              <StreamCard
-                key={stream.name}
-                stream={stream}
-                styles={styles}
-                theme={theme}
-                onOpen={openStream}
-                onStreamsChanged={onStreamsChanged}
-              />
-            ))}
-            <Press
-              accessibilityRole="button"
-              accessibilityLabel={t("newStream")}
-              style={[styles.card, styles.newCard]}
-              onPress={() => setDialogOpen(true)}
-            >
-              <Text style={styles.muted}>{t("newStreamCard")}</Text>
-            </Press>
+        {query.isPending ? <Text style={[styles.note, { paddingHorizontal: 6 }]}>{t("screen.loadingStreams")}</Text> : null}
+        {query.error ? <Text style={[styles.error, { paddingHorizontal: 6 }]}>{t("screen.readError", { message: query.error.message })}</Text> : null}
+        {live.map((stream) => (
+          <StreamRow
+            key={stream.name}
+            stream={stream}
+            selected={!compact && selection?.kind === "live" && selection.name === stream.name}
+            theme={theme}
+            styles={styles}
+            onSelect={() => select({ kind: "live", name: stream.name })}
+          />
+        ))}
+        {archivedQuery.error ? (
+          <Text style={[styles.error, { paddingHorizontal: 6 }]}>{t("archived.readError", { message: archivedQuery.error.message })}</Text>
+        ) : null}
+        <ArchivedSection
+          streams={archived}
+          selection={compact ? null : selection}
+          theme={theme}
+          styles={styles}
+          onSelect={select}
+        />
+      </ScrollView>
+    );
+
+    const rightPane = (
+      <ScrollView style={styles.right} contentContainerStyle={styles.rightBody}>
+        {compact ? (
+          <Press accessibilityRole="button" style={styles.back} pressScale={1} onPress={() => setPreviewing(false)}>
+            <Icon name="ChevronLeft" size={16} color={theme.colors.foregroundMuted} />
+            <Text style={styles.note}>{t("preview.back")}</Text>
+          </Press>
+        ) : null}
+        {/* While the list loads, the left column says so; the right stays blank rather than "Pick a stream". */}
+        {query.data && (pane === "empty" || (pane === "archived" && !archivedStream) || ((pane === "live" || pane === "stopped") && !liveStream)) ? (
+          <View style={styles.empty}>
+            <Text style={[styles.body, { fontSize: 15 }]}>{t("preview.pickTitle")}</Text>
+            <Text style={[styles.note, { textAlign: "center" }]}>{t("preview.pickBody")}</Text>
           </View>
         ) : null}
-        <ArchivedSection styles={styles} theme={theme} onReopened={openStream} onStreamsChanged={onStreamsChanged} />
+        {pane === "archived" && archivedStream ? (
+          <ArchivedPreview
+            key={archivedStream.folder}
+            stream={archivedStream}
+            onConfirm={setConfirm}
+            onReopened={openStream}
+            onStreamsChanged={onStreamsChanged}
+            styles={styles}
+          />
+        ) : null}
+        {(pane === "live" || pane === "stopped") && liveStream ? (
+          <LivePreview
+            key={liveStream.name}
+            client={client}
+            stream={liveStream}
+            stopped={stopped}
+            tab={tab}
+            onTab={setTab}
+            onConfirm={setConfirm}
+            onBringIn={() => setBringingIn(true)}
+            onOpen={openStream}
+            onStreamsChanged={onStreamsChanged}
+            navigation={navigation}
+            theme={theme}
+            compact={compact}
+            styles={styles}
+          />
+        ) : null}
+      </ScrollView>
+    );
+
+    const confirmTarget = liveStream ? { name: liveStream.name } : archivedStream ? { folder: archivedStream.folder } : null;
+    const confirmTitle = liveStream ? streamTitle(liveStream) : archivedStream ? streamTitle(archivedStream) : "";
+    return (
+      <View style={styles.screen}>
+        {compact ? (previewing && selection ? rightPane : leftPane) : (
+          <>
+            {leftPane}
+            {rightPane}
+          </>
+        )}
+        {confirm && confirmTarget ? (
+          <ConfirmModal
+            kind={confirm}
+            title={confirmTitle}
+            target={confirmTarget}
+            onClose={() => setConfirm(null)}
+            onDone={changed}
+            theme={theme}
+            styles={styles}
+          />
+        ) : null}
+        {liveStream ? (
+          <Modal title={t("bringIn.menu")} open={bringingIn} onOpenChange={setBringingIn}>
+            <Modal.Content>
+              <BringInPicker
+                theme={theme}
+                onBringIn={async (agentId) => {
+                  await bringIn({ name: liveStream.name, agentId });
+                  toast.show(t("bringIn.done"), { variant: "success" });
+                }}
+                onClose={() => setBringingIn(false)}
+              />
+            </Modal.Content>
+          </Modal>
+        ) : null}
         <NewStreamDialog
           open={dialogOpen}
           onOpenChange={setDialogOpen}
@@ -382,7 +928,7 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
           onCreated={openStream}
           onStreamsChanged={onStreamsChanged}
         />
-      </ScrollView>
+      </View>
     );
   };
 }
