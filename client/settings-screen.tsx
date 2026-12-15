@@ -1,6 +1,7 @@
 import { type PluginScreenProps, usePaseo, useRpc, useTranslation } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import {
+  Modal,
   SettingsAction,
   SettingsCard,
   SettingsInput,
@@ -15,6 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import {
+  streamBringInRpc,
   streamPauseRpc,
   streamReadRpc,
   streamRestartRpc,
@@ -23,6 +25,7 @@ import {
   streamUsageRpc,
 } from "../shared/rpc";
 import { INSTRUCTIONS_LIMIT, streamTitle, threadEffortOptions } from "../shared/streams";
+import { BringInPicker } from "./bring-in";
 import { Press } from "./motion";
 import { messages } from "./i18n";
 
@@ -176,6 +179,8 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
   const [title, setTitle] = useState<string | null>(null);
   const titleInput = useRef<SettingsInputHandle>(null);
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const [bringingIn, setBringingIn] = useState(false);
+  const bringIn = useRpc(streamBringInRpc);
   const pauseRpc = useRpc(streamPauseRpc);
   const resumeRpc = useRpc(streamResumeRpc);
   const pause = useMutation({
@@ -357,6 +362,12 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
       <SettingsSection title={t("settings.advanced")}>
         <SettingsCard>
           <SettingsAction
+            label={t("bringIn.menu")}
+            hint={t("bringIn.hint")}
+            actionLabel={t("bringIn.choose")}
+            onPress={() => setBringingIn(true)}
+          />
+          <SettingsAction
             label={record.pausedAt ? t("pause.resumeMenu") : t("pause.menu")}
             hint={record.pausedAt ? t("pause.resumeHint") : t("pause.hint")}
             actionLabel={record.pausedAt ? t("pause.resumeButton") : t("pause.button")}
@@ -390,6 +401,18 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
           )}
         </SettingsCard>
       </SettingsSection>
+      <Modal title={t("bringIn.menu")} open={bringingIn} onOpenChange={setBringingIn}>
+        <Modal.Content>
+          <BringInPicker
+            theme={theme}
+            onBringIn={async (agentId) => {
+              await bringIn({ name, agentId });
+              toast.show(t("bringIn.done"), { variant: "success" });
+            }}
+            onClose={() => setBringingIn(false)}
+          />
+        </Modal.Content>
+      </Modal>
     </ScrollView>
   );
 }

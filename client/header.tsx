@@ -10,7 +10,15 @@ import type { PluginButton, PluginButtonRegistration } from "@getpaseo/plugin/cl
 import type { PluginText } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Text, View } from "react-native";
-import { type StreamRecord, streamArchiveRpc, streamPauseRpc, streamResumeRpc, streamsListRpc } from "../shared/rpc";
+import {
+  type StreamRecord,
+  streamArchiveRpc,
+  streamBringInRpc,
+  streamPauseRpc,
+  streamResumeRpc,
+  streamsListRpc,
+} from "../shared/rpc";
+import { BringInPicker } from "./bring-in";
 import { Press, PulseDot } from "./motion";
 import { messages } from "./i18n";
 import { THREADS_PANEL } from "./navigate";
@@ -111,6 +119,16 @@ function archiveConfirm(client: PluginClientContext, name: string, title: string
   };
 }
 
+function bringInContent(client: PluginClientContext, name: string) {
+  return function BringInContent({ theme, close }: PluginButtonContentProps) {
+    return (
+      <View style={{ padding: 16, width: 380, maxWidth: "100%" }}>
+        <BringInPicker theme={theme} onBringIn={(agentId) => client.rpc(streamBringInRpc, { name, agentId })} onClose={close} />
+      </View>
+    );
+  };
+}
+
 function menuButton(
   client: PluginClientContext,
   stream: StreamRecord,
@@ -141,6 +159,13 @@ function menuButton(
             kind: "action",
             onPress: () => client.openScreen({ screenId: "settings", params: { name: stream.name } }),
           },
+        },
+        {
+          kind: "item",
+          id: "bring-in",
+          title: messages.message("bringIn.menu"),
+          icon: "Import",
+          behavior: { kind: "popover", Content: bringInContent(client, stream.name) },
         },
         {
           kind: "item",
