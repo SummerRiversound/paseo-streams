@@ -14,7 +14,14 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { streamPauseRpc, streamReadRpc, streamRestartRpc, streamResumeRpc, streamUpdateRpc } from "../shared/rpc";
+import {
+  streamPauseRpc,
+  streamReadRpc,
+  streamRestartRpc,
+  streamResumeRpc,
+  streamUpdateRpc,
+  streamUsageRpc,
+} from "../shared/rpc";
 import { INSTRUCTIONS_LIMIT, streamTitle, threadEffortOptions } from "../shared/streams";
 import { Press } from "./motion";
 import { messages } from "./i18n";
@@ -55,6 +62,9 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     secondary: { backgroundColor: theme.colors.surface2 },
     secondaryText: { color: theme.colors.foreground, fontSize: 13 },
     hint: { color: theme.colors.foregroundMuted, fontSize: 13 },
+    usageRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 12, paddingVertical: 6 },
+    usageTitle: { flex: 1, color: theme.colors.foreground, fontSize: 13 },
+    usageCost: { color: theme.colors.foreground, fontSize: 13, fontVariant: ["tabular-nums" as const] },
     error: { color: theme.colors.statusDanger, fontSize: 13 },
   };
 }
@@ -107,6 +117,39 @@ function TextEditor(props: {
         ) : null}
       </View>
     </View>
+  );
+}
+
+const dollars = (usd: number | null) => (usd === null ? "—" : `$${usd.toFixed(2)}`);
+
+/** What each agent of the stream cost; an agent that reports no cost shows "—", never $0. */
+function UsageSection({ name, styles }: { name: string; styles: Styles }) {
+  const { t } = useTranslation(messages);
+  const read = useRpc(streamUsageRpc);
+  const usage = useQuery({ queryKey: ["streams", "usage", name], queryFn: () => read({ name }) });
+  return (
+    <SettingsSection title={t("usage.title")} info={t("usage.info")}>
+      {usage.error ? <Text style={styles.error}>{t("usage.error", { message: usage.error.message })}</Text> : null}
+      {usage.isPending ? <Text style={styles.hint}>{t("loading")}</Text> : null}
+      {usage.data ? (
+        <View>
+          <View style={styles.usageRow}>
+            <Text style={[styles.usageTitle, { fontWeight: "600" }]}>{t("usage.total")}</Text>
+            <Text style={[styles.usageCost, { fontWeight: "600" }]}>{dollars(usage.data.totalUsd)}</Text>
+          </View>
+          {usage.data.unknown > 0 ? <Text style={styles.hint}>{t("usage.unknown", { count: usage.data.unknown })}</Text> : null}
+          {usage.data.rows.map((row) => (
+            <View key={row.id} style={styles.usageRow}>
+              <Text style={styles.usageTitle} numberOfLines={1}>
+                {row.role === "coordinator" ? t("coordinator") : (row.title ?? t("usage.untitled"))}
+                {row.archived ? ` · ${t("usage.archived")}` : ""}
+              </Text>
+              <Text style={styles.usageCost}>{dollars(row.costUsd)}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </SettingsSection>
   );
 }
 
@@ -308,6 +351,8 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
           }
         />
       </SettingsSection>
+
+      <UsageSection name={name} styles={styles} />
 
       <SettingsSection title={t("settings.advanced")}>
         <SettingsCard>

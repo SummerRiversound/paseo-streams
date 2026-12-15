@@ -8,6 +8,7 @@ export interface FakeAgent {
   labels: Record<string, string>;
   archivedAt?: string | null;
   status?: "initializing" | "idle" | "running" | "error" | "closed";
+  lastUsage?: { totalCostUsd?: number; inputTokens?: number };
 }
 
 /**

@@ -13,6 +13,7 @@ import {
   pauseStream,
   restartStream,
   resumeStream,
+  streamUsage,
   updateStreamSettings,
 } from "./server/streams";
 import { streamThreads } from "./server/threads";
@@ -25,6 +26,7 @@ import {
   streamReadRpc,
   streamRestartRpc,
   streamResumeRpc,
+  streamUsageRpc,
   streamUpdateRpc,
   streamThreadsRpc,
   streamsListRpc,
@@ -59,6 +61,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(streamRestartRpc, restartStream);
   server.handle(streamPauseRpc, pauseStream);
   server.handle(streamResumeRpc, resumeStream);
+  server.handle(streamUsageRpc, streamUsage);
   const offUntagged = addUntaggedThreadCheck(server);
   const offPause = addPauseGuard(server);
   const offWaiting = addWaitingClear(server);

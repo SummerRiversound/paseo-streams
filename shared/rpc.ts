@@ -154,3 +154,26 @@ export const streamResumeRpc = defineRpc({
   input: z.object({ name: z.string() }),
   output: z.object({ ok: z.literal(true) }),
 });
+
+const usageRow = z.object({
+  id: z.string(),
+  title: z.string().nullable(),
+  role: z.enum(["coordinator", "thread"]),
+  archived: z.boolean(),
+  /** The session's cumulative cost as Claude reports it; null when the agent reports none. */
+  costUsd: z.number().nullable(),
+});
+export type UsageRow = z.output<typeof usageRow>;
+
+/** What each agent of the stream cost, archived ones included: coordinators first, then threads by cost. */
+export const streamUsageRpc = defineRpc({
+  name: "streams.usage",
+  input: z.object({ name: z.string() }),
+  output: z.object({
+    rows: z.array(usageRow),
+    /** Sum of the known costs; null when no agent reports one. */
+    totalUsd: z.number().nullable(),
+    /** Agents whose cost is unknown, left out of the total. */
+    unknown: z.number(),
+  }),
+});

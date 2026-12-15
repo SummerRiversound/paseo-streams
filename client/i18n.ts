@@ -33,6 +33,16 @@ const en = {
     confirm: "Archive",
     busy: "Archiving…",
   },
+  usage: {
+    title: "Usage",
+    info: "The cost Claude reports for each session of the stream, archived ones included.",
+    total: "Total",
+    unknown_one: "{{count}} agent reports no cost and is left out of the total.",
+    unknown_other: "{{count}} agents report no cost and are left out of the total.",
+    untitled: "Untitled thread",
+    archived: "archived",
+    error: "Could not read usage: {{message}}",
+  },
   pause: {
     menu: "Pause stream",
     resumeMenu: "Resume stream",
@@ -221,6 +231,15 @@ const ko = {
     body: "코디네이터와 스레드가 멈추고 목록에서 빠집니다. 스트림 폴더는 ~/Streams/.archived로 옮겨져 파일은 그대로 남습니다.",
     confirm: "보관",
     busy: "보관하는 중…",
+  },
+  usage: {
+    title: "사용량",
+    info: "Claude가 스트림의 세션마다 알려 주는 비용입니다. 보관된 세션도 포함합니다.",
+    total: "합계",
+    unknown_other: "비용을 알려 주지 않은 에이전트 {{count}}개는 합계에서 빠졌습니다.",
+    untitled: "제목 없는 스레드",
+    archived: "보관됨",
+    error: "사용량을 읽지 못했습니다: {{message}}",
   },
   pause: {
     menu: "스트림 일시정지",
