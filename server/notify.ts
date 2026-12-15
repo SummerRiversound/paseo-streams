@@ -24,7 +24,7 @@ async function labelsOf(paseo: Paseo, agent: { id: string; parentAgentId: string
   return streamLabelsOf(labels, (await paseo.agents.ref(agent.parentAgentId).refresh())?.agent.labels ?? null);
 }
 
-async function send(
+export async function send(
   server: PluginServerContext,
   agent: { id: string; title: string | null; background: boolean; labels: Record<string, string> },
   event: NotifyEvent,

@@ -7,6 +7,7 @@ import {
   agoParts,
   groupOf,
   isWaiting,
+  waitingQuestionOf,
   nextWaiting,
   type PullRequestLike,
   type ThreadState,
@@ -100,4 +101,21 @@ test("elapsed time reads as minutes, then hours, then days", () => {
   assert.deepEqual(agoParts(0), { n: 0, unit: "m" });
   assert.deepEqual(agoParts(90 * 60_000), { n: 2, unit: "h" });
   assert.deepEqual(agoParts(3 * 24 * 60 * 60_000), { n: 3, unit: "d" });
+});
+
+test("a thread that ended its turn on a question for the user waits on the user, ahead of its pull request", () => {
+  assert.equal(groupOf(thread({ waitingQuestion: "Target develop or main?" }), null, now), "waiting");
+  assert.equal(groupOf(thread({ waitingQuestion: "Target develop or main?" }), pr(), now), "waiting");
+  assert.equal(groupOf(thread({ waitingQuestion: "x" }), null, now, "resolved"), "resolved");
+});
+
+test("a running thread is working again even if it had asked before", () => {
+  assert.equal(groupOf(thread({ status: "running", waitingQuestion: "x" }), null, now), "working");
+});
+
+test("the waiting question is read only from a non-empty string in metadata", () => {
+  assert.equal(waitingQuestionOf({ "streams.waiting": "Which branch?" }), "Which branch?");
+  assert.equal(waitingQuestionOf({ "streams.waiting": "" }), null);
+  assert.equal(waitingQuestionOf({ "streams.waiting": 3 }), null);
+  assert.equal(waitingQuestionOf({}), null);
 });

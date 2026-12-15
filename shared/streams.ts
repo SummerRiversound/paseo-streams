@@ -65,6 +65,13 @@ export interface StreamFiles {
   threadModel: string | null;
 }
 
+/** The plugin tool a thread calls when it ends a turn on a question only the user can answer. */
+export const WAITING_TOOL = "stream_waiting_on_user";
+
+export function waitingBlock(): string {
+  return `When you end a turn on a question or a choice only the user can answer, call the ${WAITING_TOOL} tool with that question as your last step, so the stream lists this thread under Waiting on you and notifies the user. Do not call it for questions you can settle yourself.`;
+}
+
 export const ARTIFACTS_DIR = "artifacts";
 export const CONTEXT_DIR = "context";
 
@@ -165,6 +172,7 @@ export function streamOpen<R extends { labels: Readonly<Record<string, string>>;
   const instructions = files?.instructions?.trim().slice(0, INSTRUCTIONS_LIMIT);
   if (instructions) added.push(`Stream instructions:\n${instructions}`);
   if (files) added.push(memoryBlock(files), filesBlock(files));
+  if (files && !isCoordinator(request.labels)) added.push(waitingBlock());
   if (added.length === 0) return undefined;
   return { ...request, appendSystemPrompt: [...(request.appendSystemPrompt ?? []), ...added] };
 }

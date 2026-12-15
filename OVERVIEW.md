@@ -14,7 +14,7 @@ You send work to one coordinator chat. It starts a thread, another Paseo agent, 
 - **Threads in place.** Pressing a thread in the pane, the sidebar or the chat opens it as a tab next to the Overview pane, with the coordinator chat in view. A thread working in a repository worktree opens in that workspace, whose header leads back to the stream and shows the thread's state and pull request. Above any thread's message box, **N waiting · Next ›** jumps to the next thread that needs you, and the **Thread** menu marks it resolved or reopens it, opens its pull request, shows the coordinator chat or archives it.
 - **Repositories and worktrees.** Give a stream its repositories when you create it. A thread that changes code works in its own worktree of that repository.
 - **Out of your workspace list.** A stream's coordinator and threads run as background agents, so they stay out of Paseo's workspace list and show under Streams. Choose **Streams** under Settings → Sidebar to see each stream with its threads by state above your other workspaces.
-- **Notifications.** Streams notifies you when the coordinator replies, when a thread stops with an error and when a thread waits for your answer, unless you are already looking at that agent.
+- **Notifications.** Streams notifies you when the coordinator replies, when a thread stops with an error, when a thread waits for a permission and when a thread ends its turn on a question for you, unless you are already looking at that agent.
 - **New stream.** Name a stream in any language, add an optional goal, pick repositories from your Paseo projects or type a path with folder completion, and link files or folders into the stream's context. ⌘Enter creates it and opens it.
 - **Suggested threads.** When the work is not clear yet, the coordinator suggests threads instead of starting them: a card with a Start button per thread when the Generative UI plugin is installed, a numbered list otherwise.
 - **Archive.** Archiving a stream archives its coordinator, its threads and the workspaces that hold only them, and keeps the stream's files.
@@ -41,6 +41,7 @@ The coordinator is a Claude agent in auto mode on Paseo's default Claude model. 
 ## Limits
 
 - Landing means an approved, open pull request; Paseo does not report auto-merge or merge queues.
+- Paseo reports only permissions and errors as needing you, so a thread that ends its turn on a question is under **Waiting on you** only when it calls the plugin's `stream_waiting_on_user` tool, which threads are told to do. The mark clears when the thread's next turn starts.
 - A thread also resolves on its own when its pull request merges or after a week without activity, unless you reopened it.
 - Threads working in a repository worktree open in their own workspace rather than inside the Overview pane.
 - Plugins cannot open the system file dialog, so files and folders are picked by typing a path.

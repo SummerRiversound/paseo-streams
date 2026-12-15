@@ -9,6 +9,8 @@ export interface ThreadState {
   status: "initializing" | "idle" | "running" | "error" | "closed";
   attentionReason: "finished" | "error" | "permission" | null;
   lastActivityAt: string;
+  /** The question a thread ended its turn on, from the waiting tool; cleared when its next turn starts. */
+  waitingQuestion?: string | null;
 }
 
 /** The fields Paseo's workspace GitHub runtime reports for the workspace's pull request. */
@@ -29,8 +31,17 @@ export function resolutionOf(metadata: Readonly<Record<string, unknown>>): Resol
   return value === "resolved" || value === "open" ? value : null;
 }
 
-export function isWaiting(thread: Pick<ThreadState, "status" | "attentionReason">): boolean {
-  return thread.status === "error" || thread.attentionReason === "error" || thread.attentionReason === "permission";
+/** Agent metadata key for the question a thread waits on the user to answer. */
+export const WAITING_KEY = "streams.waiting";
+
+export function waitingQuestionOf(metadata: Readonly<Record<string, unknown>>): string | null {
+  const value = metadata[WAITING_KEY];
+  return typeof value === "string" && value ? value : null;
+}
+
+export function isWaiting(thread: Pick<ThreadState, "status" | "attentionReason" | "waitingQuestion">): boolean {
+  const asked = Boolean(thread.waitingQuestion) && thread.status !== "running" && thread.status !== "initializing";
+  return asked || thread.status === "error" || thread.attentionReason === "error" || thread.attentionReason === "permission";
 }
 
 /**

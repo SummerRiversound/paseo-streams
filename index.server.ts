@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { STREAMS_ROOT, listStreamFiles, listStreams, readStream, suggestFolders, updateStream } from "./server/folders";
 import { addStreamNotifications } from "./server/notify";
 import { addUntaggedThreadCheck } from "./server/untagged";
+import { addWaitingClear, waitingTool } from "./server/waiting";
 import { threadState } from "./server/state";
 import { archiveStream, createStream, listStreamRecords } from "./server/streams";
 import { streamThreads } from "./server/threads";
@@ -17,12 +18,15 @@ import {
   streamsListRpc,
   threadStateRpc,
 } from "./shared/rpc";
-import { streamOpen } from "./shared/streams";
+import { STREAM_LABEL, isCoordinator, streamOpen } from "./shared/streams";
 
 export default function contribute(server: PluginServerContext) {
-  server.addHook("agent.open.before", async ({ request }) =>
-    streamOpen(request, (stream) => readStream(STREAMS_ROOT, stream)),
-  );
+  server.addHook("agent.open.before", async ({ request }) => {
+    const opened = streamOpen(request, (stream) => readStream(STREAMS_ROOT, stream));
+    const stream = request.labels[STREAM_LABEL];
+    if (!opened || stream === undefined || isCoordinator(request.labels)) return opened;
+    return { ...opened, tools: [...request.tools, waitingTool(server, stream)] };
+  });
   server.handle(threadStateRpc, threadState);
   server.handle(streamsListRpc, listStreamRecords);
   server.handle(streamThreadsRpc, streamThreads);
@@ -44,9 +48,11 @@ export default function contribute(server: PluginServerContext) {
     return { ok: true as const };
   });
   const offUntagged = addUntaggedThreadCheck(server);
+  const offWaiting = addWaitingClear(server);
   const offNotifications = addStreamNotifications(server);
   return () => {
     offUntagged();
+    offWaiting();
     offNotifications();
   };
 }

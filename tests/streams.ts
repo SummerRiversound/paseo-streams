@@ -9,6 +9,7 @@ import {
   isThreadOf,
   streamLabelsOf,
   untaggedThreadNote,
+  WAITING_TOOL,
   type AgentLike,
   type StreamFiles,
 } from "../shared/streams";
@@ -219,4 +220,11 @@ test("stream labels of an agent fall back to its coordinator parent's stream", (
   assert.deepEqual(streamLabelsOf({ x: "1" }, { [STREAM_LABEL]: "storefront" }), { x: "1" });
   assert.deepEqual(streamLabelsOf({ [STREAM_LABEL]: "billing" }, coordinator.labels), { [STREAM_LABEL]: "billing" });
   assert.deepEqual(streamLabelsOf({}, null), {});
+});
+
+test("threads are told to call the waiting tool when they end a turn on a question; the coordinator is not", () => {
+  const thread = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), noInstructions)?.appendSystemPrompt ?? [];
+  assert.equal(thread.some((block) => block.includes(WAITING_TOOL)), true);
+  const coord = streamOpen(openRequest(coordinator.labels), noInstructions)?.appendSystemPrompt ?? [];
+  assert.equal(coord.some((block) => block.includes(WAITING_TOOL)), false);
 });
