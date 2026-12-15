@@ -69,7 +69,8 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
   };
   return {
     screen: { flex: 1, flexDirection: "row" as const, backgroundColor: c.surface0 },
-    left: compact ? { flex: 1 } : { width: 320, borderRightWidth: 1, borderRightColor: c.border },
+    // A web ScrollView grows by default (flexGrow 1), which split the spare width with the preview.
+    left: compact ? { flex: 1 } : { width: 320, flexGrow: 0, flexShrink: 0, borderRightWidth: 1, borderRightColor: c.border },
     leftBody: { paddingVertical: 20, paddingHorizontal: 12, gap: 2 },
     leftTop: {
       flexDirection: "row" as const,
