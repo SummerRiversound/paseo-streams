@@ -7,6 +7,8 @@ import {
   INSTRUCTIONS_LIMIT,
   streamOpen,
   isThreadOf,
+  streamLabelsOf,
+  untaggedThreadNote,
   type AgentLike,
   type StreamFiles,
 } from "../shared/streams";
@@ -184,4 +186,37 @@ test("instructions longer than the limit are cut at the limit", () => {
 test("another coordinator of the same stream name is not a thread", () => {
   const earlier = { id: "old", parentAgentId: null, labels: { [STREAM_LABEL]: "storefront", [ROLE_LABEL]: "coordinator" } };
   assert.equal(isThreadOf(earlier, coordinator), false);
+});
+
+test("the coordinator is told the user's own instructions win over its routing rules", () => {
+  const added = streamOpen(openRequest(coordinator.labels), noInstructions)?.appendSystemPrompt?.[0] ?? "";
+  assert.match(added, /CLAUDE\.md/);
+  assert.match(added, /follow those first/);
+});
+
+test("the coordinator starts reading work on the repository itself and code work in a worktree", () => {
+  const added = streamOpen(openRequest(coordinator.labels), () => files({ repos: ["/code/shop"] }))?.appendSystemPrompt?.[0] ?? "";
+  assert.match(added, /isolation "local"/);
+  assert.match(added, /isolation "worktree"/);
+  assert.match(added, /stream folder only/);
+});
+
+test("a thread the coordinator started without the stream label makes a note telling it to recreate it", () => {
+  const note = untaggedThreadNote({}, coordinator.labels, "Fix checkout");
+  assert.match(note ?? "", /"Fix checkout"/);
+  assert.match(note ?? "", /\{"streams\/stream": "storefront"\}/);
+  assert.match(note ?? "", /create it again/);
+});
+
+test("a tagged thread, or a child of an agent that is no coordinator, makes no note", () => {
+  assert.equal(untaggedThreadNote({ [STREAM_LABEL]: "storefront" }, coordinator.labels, "Fix checkout"), null);
+  assert.equal(untaggedThreadNote({}, { [STREAM_LABEL]: "storefront" }, "Fix checkout"), null);
+  assert.equal(untaggedThreadNote({}, {}, null), null);
+});
+
+test("stream labels of an agent fall back to its coordinator parent's stream", () => {
+  assert.deepEqual(streamLabelsOf({}, coordinator.labels), { [STREAM_LABEL]: "storefront" });
+  assert.deepEqual(streamLabelsOf({ x: "1" }, { [STREAM_LABEL]: "storefront" }), { x: "1" });
+  assert.deepEqual(streamLabelsOf({ [STREAM_LABEL]: "billing" }, coordinator.labels), { [STREAM_LABEL]: "billing" });
+  assert.deepEqual(streamLabelsOf({}, null), {});
 });
