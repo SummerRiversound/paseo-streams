@@ -58,6 +58,21 @@ export const streamCreateRpc = defineRpc({
   output: streamRecord,
 });
 
+/** Asks an AI for a new stream's name, goal, instructions and repositories, picked only from the candidates. */
+export const streamDraftRpc = defineRpc({
+  name: "streams.draft",
+  input: z.object({
+    prompt: z.string().min(1).max(8000),
+    candidates: z.array(z.object({ name: z.string().max(200), path: z.string().min(1).max(1024) })).max(300),
+  }),
+  output: z.object({
+    title: z.string(),
+    goal: z.string(),
+    instructions: z.string(),
+    repos: z.array(z.object({ path: z.string(), reason: z.string().optional() })),
+  }),
+});
+
 /** Folders under a typed path, for the repository and context pickers (plugins cannot open a file dialog). */
 export const foldersSuggestRpc = defineRpc({
   name: "folders.suggest",

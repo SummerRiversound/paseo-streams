@@ -70,3 +70,85 @@ export function applyDraft(current: StreamDraft, next: StreamDraft, edited: Read
     instructions: edited.has("instructions") ? current.instructions : next.instructions,
   };
 }
+
+/** What the AI drafts: repositories are paths from the offered list, each with an optional short reason. */
+export interface AiDraft {
+  title: string;
+  goal: string;
+  instructions: string;
+  repos: { path: string; reason?: string }[];
+}
+
+/** Caps on what the AI may hand back; the title and goal match what streams.create accepts. */
+const AI_LIMITS = { title: 80, goal: GOAL_LIMIT, instructions: 4000, reason: 60, repos: 20 };
+
+/** What the draft agent is asked: the user's prompt, the repositories it may pick from, and JSON only. */
+export function aiDraftPrompt(prompt: string, candidates: readonly RepoCandidate[]): string {
+  return [
+    "Draft a work stream from the user's description below. Do not use any tools; answer with one JSON object and nothing else:",
+    '{"title": string, "goal": string, "instructions": string, "repos": [{"path": string, "reason": string}]}',
+    `- title: a short name for the stream, at most ${NAME_LIMIT} characters, in the language of the description.`,
+    "- goal: one sentence the stream works toward, in the language of the description.",
+    "- instructions: standing rules every agent of the stream follows, one per line, taken from what the description asks for; empty when it asks for none.",
+    "- repos: repositories the work needs, chosen only from the list below by their exact path. Give a reason of a few words only for a repository the description does not name.",
+    "Repositories:",
+    ...(candidates.length > 0 ? candidates.map((candidate) => `- ${candidate.name}: ${candidate.path}`) : ["(none)"]),
+    "Description:",
+    prompt,
+  ].join("\n");
+}
+
+const text = (value: unknown, limit: number) => (typeof value === "string" ? value.trim().slice(0, limit) : "");
+
+/**
+ * Reads the agent's answer as untrusted input: the first JSON object in it, every text trimmed and
+ * capped, and only repositories whose path was offered.
+ */
+export function parseAiDraft(answer: string, candidates: readonly RepoCandidate[]): AiDraft {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(answer.slice(answer.indexOf("{"), answer.lastIndexOf("}") + 1));
+  } catch {
+    parsed = null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("The AI's answer was not a draft.");
+  const draft = parsed as Record<string, unknown>;
+  const offered = new Set(candidates.map((candidate) => candidate.path));
+  const repos: AiDraft["repos"] = [];
+  for (const repo of Array.isArray(draft.repos) ? draft.repos : []) {
+    const path = repo && typeof repo === "object" ? (repo as Record<string, unknown>).path : undefined;
+    if (typeof path !== "string" || !offered.has(path) || repos.some((kept) => kept.path === path)) continue;
+    const reason = text((repo as Record<string, unknown>).reason, AI_LIMITS.reason);
+    repos.push(reason ? { path, reason } : { path });
+    if (repos.length === AI_LIMITS.repos) break;
+  }
+  return {
+    title: text(draft.title, AI_LIMITS.title),
+    goal: text(draft.goal, AI_LIMITS.goal),
+    instructions: text(draft.instructions, AI_LIMITS.instructions),
+    repos,
+  };
+}
+
+/**
+ * The draft once the AI answers: its non-empty fields replace the rule values, repositories the
+ * prompt named stay, and the AI's other picks are added with their reason.
+ */
+export function withAiDraft(rule: StreamDraft, ai: AiDraft): { draft: StreamDraft; reasons: Record<string, string> } {
+  const added = ai.repos.filter((repo) => !rule.repos.includes(repo.path));
+  return {
+    draft: {
+      title: ai.title || rule.title,
+      goal: ai.goal || rule.goal,
+      repos: [...rule.repos, ...added.map((repo) => repo.path)],
+      instructions: ai.instructions || rule.instructions,
+    },
+    reasons: Object.fromEntries(added.flatMap((repo) => (repo.reason ? [[repo.path, repo.reason]] : []))),
+  };
+}
+
+/** A modest model for drafting: the first current Sonnet, else any Sonnet, else the provider's default. */
+export function draftModel<M extends { id: string; isDefault?: boolean; legacy?: boolean }>(models: readonly M[]): M | undefined {
+  const sonnets = models.filter((model) => model.id.includes("sonnet"));
+  return sonnets.find((model) => !model.legacy) ?? sonnets[0] ?? models.find((model) => model.isDefault) ?? models[0];
+}

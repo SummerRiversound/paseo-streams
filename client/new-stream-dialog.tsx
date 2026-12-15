@@ -3,9 +3,9 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, Modal, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
-import { Text, View, useWindowDimensions } from "react-native";
-import { type StreamRecord, foldersSuggestRpc, streamCreateRpc, streamsListRpc } from "../shared/rpc";
-import { type DraftField, type RepoCandidate, type StreamDraft, applyDraft, ruleDraft } from "../shared/draft";
+import { ActivityIndicator, Text, View, useWindowDimensions } from "react-native";
+import { type StreamRecord, foldersSuggestRpc, streamCreateRpc, streamDraftRpc, streamsListRpc } from "../shared/rpc";
+import { type DraftField, type RepoCandidate, type StreamDraft, applyDraft, ruleDraft, withAiDraft } from "../shared/draft";
 import { folderNameFor, isStreamName } from "../shared/streams";
 import { messages } from "./i18n";
 import { Press } from "./motion";
@@ -71,6 +71,10 @@ function makeStyles(theme: PluginTheme) {
     chipAdd: { borderStyle: "dashed" as const, backgroundColor: "transparent" },
     chipOn: { borderColor: c.accent },
     chipText: { color: c.foreground, fontSize: 13 },
+    why: { color: c.foregroundMuted, fontSize: 12 },
+    drafting: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, marginTop: 8 },
+    warning: { marginTop: 8, borderWidth: 1, borderColor: c.statusWarning, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, gap: 4 },
+    warningText: { color: c.foreground, fontSize: 13 },
     chipAddText: { color: c.foregroundMuted, fontSize: 13 },
     panel: { marginTop: 8, borderWidth: 1, borderColor: c.border, borderRadius: 10, backgroundColor: c.surface0, padding: 6 },
     search: {
@@ -184,13 +188,14 @@ function PathPicker(props: { mode: "repos" | "context"; styles: Styles; theme: P
   );
 }
 
-function Chip(props: { path: string; kind: "repos" | "context"; styles: Styles; theme: PluginTheme; onRemove: () => void }) {
-  const { path, kind, styles, theme, onRemove } = props;
+function Chip(props: { path: string; kind: "repos" | "context"; reason?: string; styles: Styles; theme: PluginTheme; onRemove: () => void }) {
+  const { path, kind, reason, styles, theme, onRemove } = props;
   const { t } = useTranslation(messages);
   return (
     <View style={styles.chip} accessibilityLabel={`${kind === "repos" ? t("dialog.repoChip") : t("dialog.contextChip")} ${lastPart(path)}`}>
       <Icon name={kind === "repos" ? "GitBranch" : "Paperclip"} size={13} color={theme.colors.foregroundMuted} />
       <Text style={styles.chipText}>{lastPart(path)}</Text>
+      {reason ? <Text style={styles.why}>{reason}</Text> : null}
       <Press accessibilityRole="button" accessibilityLabel={t("dialog.remove", { name: lastPart(path) })} onPress={onRemove}>
         <Icon name="X" size={12} color={theme.colors.foregroundMuted} />
       </Press>
@@ -228,8 +233,14 @@ export function NewStreamDialog(props: {
   const [prompt, setPrompt] = useState("");
   const [drafted, setDrafted] = useState(false);
   const [draft, setDraft] = useState<StreamDraft>(EMPTY);
-  // Fields the user changed by hand; drafting again leaves them alone.
-  const [edited, setEdited] = useState<ReadonlySet<DraftField>>(new Set());
+  // Fields the user changed by hand; a later draft leaves them alone. A ref, so an AI answer arriving later reads the latest.
+  const edited = useRef(new Set<DraftField>());
+  // Why the AI added a repository the prompt does not name, by path.
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [ai, setAi] = useState<"idle" | "drafting" | "failed">("idle");
+  // Each draft gets a number; an answer to an older draft, or one after the dialog closed, is dropped.
+  const run = useRef(0);
+  const askDraft = useRpc(streamDraftRpc);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [folder, setFolder] = useState<string | null>(null);
   const [editingFolder, setEditingFolder] = useState(false);
@@ -254,18 +265,36 @@ export function NewStreamDialog(props: {
 
   const edit = <F extends DraftField>(field: F, value: StreamDraft[F]) => {
     setDraft((current) => ({ ...current, [field]: value }));
-    setEdited((current) => new Set(current).add(field));
+    edited.current.add(field);
   };
+  // Rules fill at once; the AI's draft then replaces whatever the user has not edited meanwhile.
   const fill = () => {
     if (!prompt.trim()) return;
-    setDraft((current) => applyDraft(current, ruleDraft(prompt, candidates), edited));
+    const rule = ruleDraft(prompt, candidates);
+    setDraft((current) => applyDraft(current, rule, edited.current));
+    setReasons({});
     setDrafted(true);
+    setAi("drafting");
+    const id = ++run.current;
+    askDraft({ prompt: prompt.trim().slice(0, 8000), candidates: candidates.slice(0, 300) }).then(
+      (answer) => {
+        if (id !== run.current) return;
+        const { draft: next, reasons: why } = withAiDraft(rule, answer);
+        setDraft((current) => applyDraft(current, next, edited.current));
+        setReasons(why);
+        setAi("idle");
+      },
+      () => id === run.current && setAi("failed"),
+    );
   };
   const reset = () => {
     setPrompt("");
     setDrafted(false);
     setDraft(EMPTY);
-    setEdited(new Set());
+    edited.current = new Set();
+    setReasons({});
+    setAi("idle");
+    run.current++;
     setInstructionsOpen(false);
     setFolder(null);
     setEditingFolder(false);
@@ -308,6 +337,8 @@ export function NewStreamDialog(props: {
     setPicker(null);
   };
   const lines = draft.instructions.split("\n").filter((line) => line.trim()).length;
+  // While the AI writes, a field the rules filled shows ✓ and an empty one "Writing…".
+  const status = (filled: boolean) => (ai !== "drafting" ? "" : filled ? "  ✓" : `  · ${t("dialog.writing")}`);
 
   const fields = (
     <>
@@ -324,10 +355,27 @@ export function NewStreamDialog(props: {
       />
       {drafted ? (
         <>
-          <Press accessibilityRole="button" style={styles.again} disabled={!prompt.trim()} onPress={fill}>
-            <Text style={styles.link}>{t("dialog.draftAgain")}</Text>
-          </Press>
-          <Text style={styles.label}>{t("dialog.name")}</Text>
+          {ai === "drafting" ? (
+            <View style={styles.drafting} accessibilityLiveRegion="polite">
+              <ActivityIndicator size="small" color={theme.colors.foregroundMuted} />
+              <Text style={styles.muted}>{t("dialog.drafting")}</Text>
+            </View>
+          ) : ai === "failed" ? (
+            <View style={styles.warning} accessibilityLiveRegion="polite">
+              <Text style={styles.warningText}>{t("dialog.draftFailed")}</Text>
+              <Press accessibilityRole="button" style={{ alignSelf: "flex-start" }} disabled={!prompt.trim()} onPress={fill}>
+                <Text style={styles.link}>{t("dialog.tryAgain")}</Text>
+              </Press>
+            </View>
+          ) : (
+            <Press accessibilityRole="button" style={styles.again} disabled={!prompt.trim()} onPress={fill}>
+              <Text style={styles.link}>{t("dialog.draftAgain")}</Text>
+            </Press>
+          )}
+          <Text style={styles.label}>
+            {t("dialog.name")}
+            {status(Boolean(title.trim()))}
+          </Text>
           <TextInput
             value={title}
             onChangeText={(value) => edit("title", value)}
@@ -339,7 +387,10 @@ export function NewStreamDialog(props: {
             style={styles.field}
           />
           {nameError ? <Text style={styles.error}>{nameError}</Text> : null}
-          <Text style={styles.label}>{t("dialog.goal")}</Text>
+          <Text style={styles.label}>
+            {t("dialog.goal")}
+            {status(Boolean(draft.goal.trim()))}
+          </Text>
           <TextInput
             value={draft.goal}
             onChangeText={(value) => edit("goal", value)}
@@ -349,13 +400,17 @@ export function NewStreamDialog(props: {
             onKeyPress={onKeyPress}
             style={styles.field}
           />
-          <Text style={styles.label}>{t("dialog.repositories")}</Text>
+          <Text style={styles.label}>
+            {t("dialog.repositories")}
+            {status(draft.repos.length > 0)}
+          </Text>
           <View style={styles.chips}>
             {draft.repos.map((path) => (
               <Chip
                 key={`r:${path}`}
                 path={path}
                 kind="repos"
+                reason={reasons[path]}
                 styles={styles}
                 theme={theme}
                 onRemove={() => edit("repos", draft.repos.filter((item) => item !== path))}
@@ -385,7 +440,10 @@ export function NewStreamDialog(props: {
             onPress={() => setInstructionsOpen((current) => !current)}
           >
             <Text style={styles.chipText}>
-              {t("dialog.instructions")} <Text style={styles.muted}>· {lines > 0 ? t("dialog.lines", { count: lines }) : t("dialog.none")}</Text>
+              {t("dialog.instructions")}{" "}
+              <Text style={styles.muted}>
+                · {lines > 0 ? t("dialog.lines", { count: lines }) : ai === "drafting" ? t("dialog.writing") : t("dialog.none")}
+              </Text>
             </Text>
             <Text style={styles.muted}>{instructionsOpen ? t("dialog.collapse") : t("dialog.expand")}</Text>
           </Press>
