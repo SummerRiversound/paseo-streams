@@ -7,6 +7,7 @@ export interface FakeAgent {
   title?: string | null;
   labels: Record<string, string>;
   archivedAt?: string | null;
+  status?: "initializing" | "idle" | "running" | "error" | "closed";
 }
 
 /**
@@ -20,6 +21,8 @@ export function fakePaseo(agents: FakeAgent[] = [], archivedWorkspaces: string[]
   const byId = new Map(agents.map((agent) => [agent.id, { ...agent }]));
   const workspaces = new Set(agents.map((agent) => agent.workspaceId).filter((id) => !archivedWorkspaces.includes(id)));
   const calls: string[] = [];
+  /** Messages sent to agents, with how each meets a running turn. */
+  const sent: { to: string; text: string; activeTurnBehavior?: string }[] = [];
   let next = 0;
   const handle = (agent: FakeAgent) => ({
     id: agent.id,
@@ -39,7 +42,7 @@ export function fakePaseo(agents: FakeAgent[] = [], archivedWorkspaces: string[]
         entries: [...byId.values()]
           .filter((agent) => filter?.includeArchived || !agent.archivedAt)
           .filter((agent) => Object.entries(filter?.labels ?? {}).every(([key, value]) => agent.labels[key] === value))
-          .map((agent) => ({ agent: { ...agent, archivedAt: agent.archivedAt ?? null } })),
+          .map((agent) => ({ agent: { status: "idle", ...agent, archivedAt: agent.archivedAt ?? null } })),
         pageInfo: { hasMore: false, nextCursor: null },
       }),
       create: async (options: { title?: string; labels?: Record<string, string> }) => {
@@ -49,6 +52,10 @@ export function fakePaseo(agents: FakeAgent[] = [], archivedWorkspaces: string[]
       },
       ref: (id: string) => ({
         refresh: async () => (byId.has(id) ? { agent: byId.get(id)! } : null),
+        send: async (text: string, options?: { activeTurnBehavior?: string }) => {
+          calls.push(`send ${id} ${options?.activeTurnBehavior}`);
+          sent.push({ to: id, text, activeTurnBehavior: options?.activeTurnBehavior });
+        },
         detach: async () => {
           calls.push(`detach ${id}`);
           const { [PARENT_LABEL]: _parent, ...labels } = byId.get(id)!.labels;
@@ -77,5 +84,5 @@ export function fakePaseo(agents: FakeAgent[] = [], archivedWorkspaces: string[]
       }),
     },
   };
-  return { calls, agents: byId, context: { paseo } as unknown as PluginHandlerContext };
+  return { calls, sent, agents: byId, context: { paseo } as unknown as PluginHandlerContext };
 }

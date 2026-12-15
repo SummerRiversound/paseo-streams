@@ -1,8 +1,24 @@
 import type { RpcInput } from "@getpaseo/plugin";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { join } from "node:path";
-import type { StreamRecord, streamArchiveRpc, streamCreateRpc, streamRestartRpc, streamUpdateRpc } from "../shared/rpc";
-import { PARENT_LABEL, ROLE_LABEL, STREAM_LABEL, coordinatorStopped, streamTitle } from "../shared/streams";
+import type {
+  StreamRecord,
+  streamArchiveRpc,
+  streamCreateRpc,
+  streamPauseRpc,
+  streamRestartRpc,
+  streamResumeRpc,
+  streamUpdateRpc,
+} from "../shared/rpc";
+import {
+  PARENT_LABEL,
+  PAUSE_MESSAGE,
+  ROLE_LABEL,
+  STREAM_LABEL,
+  coordinatorStopped,
+  resumeNote,
+  streamTitle,
+} from "../shared/streams";
 import {
   STREAMS_ROOT,
   archiveStreamFolder,
@@ -116,6 +132,51 @@ export async function updateStreamSettings(
   return { ok: true as const };
 }
 
+/** Every agent Paseo holds, background ones included; archived ones only when asked. */
+async function listAgents(paseo: Paseo, includeArchived = false) {
+  const agents = [];
+  for (let cursor: string | undefined, page = 0; page < 50; page++) {
+    // The daemon serves at most 200 agents a page.
+    const result = await paseo.agents.list({ filter: { includeBackground: true, includeArchived }, page: { limit: 200, cursor } });
+    agents.push(...result.entries.map(({ agent }) => agent));
+    if (!result.pageInfo.hasMore || !result.pageInfo.nextCursor) break;
+    cursor = result.pageInfo.nextCursor;
+  }
+  return includeArchived ? agents : agents.filter((agent) => !agent.archivedAt);
+}
+
+/** An agent of the stream: it carries the stream label, or it is the recorded coordinator. */
+const isOfStream = (record: StreamRecord) => (agent: { id: string; labels: Readonly<Record<string, string>> }) =>
+  agent.labels[STREAM_LABEL] === record.name || agent.id === record.coordinatorId;
+
+/**
+ * Marks the stream paused before interrupting anything, so an agent created meanwhile is caught by
+ * the pause guard; then interrupts each of its agents mid-turn and records which ones it stopped.
+ */
+export async function pauseStream({ name }: RpcInput<typeof streamPauseRpc>, { paseo }: PluginHandlerContext, root = STREAMS_ROOT) {
+  const record = findStream(root, name);
+  writeRecord(root, { ...record, pausedAt: record.pausedAt ?? new Date().toISOString() });
+  const running = (await listAgents(paseo))
+    .filter(isOfStream(record))
+    .filter((agent) => agent.status === "running" || agent.status === "initializing");
+  for (const agent of running) await paseo.agents.ref(agent.id).send(PAUSE_MESSAGE, { activeTurnBehavior: "interrupt" });
+  const pausedAgents = [...new Set([...(record.pausedAgents ?? []), ...running.map((agent) => agent.id)])];
+  writeRecord(root, { ...findStream(root, name), pausedAgents });
+  return { ok: true as const };
+}
+
+/** Lifts the pause and queues the coordinator a note on what the pause interrupted; it restarts nothing itself. */
+export async function resumeStream({ name }: RpcInput<typeof streamResumeRpc>, { paseo }: PluginHandlerContext, root = STREAMS_ROOT) {
+  const { pausedAt: _pausedAt, pausedAgents = [], ...record } = findStream(root, name);
+  writeRecord(root, record);
+  if (!record.coordinatorId) return { ok: true as const };
+  const interrupted = await Promise.all(
+    pausedAgents.map(async (id) => ({ id, title: (await paseo.agents.ref(id).refresh())?.agent.title ?? null })),
+  );
+  await paseo.agents.ref(record.coordinatorId).send(resumeNote(interrupted, record.coordinatorId), { activeTurnBehavior: "queue" });
+  return { ok: true as const };
+}
+
 /**
  * Archives a stream: its agents and the workspaces that hold only its agents, then moves its folder
  * under .archived. A workspace shared with other agents keeps them; only the stream's agents leave it.
@@ -123,17 +184,8 @@ export async function updateStreamSettings(
  */
 export async function archiveStream({ name }: RpcInput<typeof streamArchiveRpc>, { paseo }: PluginHandlerContext) {
   const record = findStream(STREAMS_ROOT, name);
-  const entries = [];
-  for (let cursor: string | undefined, page = 0; page < 50; page++) {
-    // The daemon serves at most 200 agents a page.
-    const result = await paseo.agents.list({ filter: { includeBackground: true }, page: { limit: 200, cursor } });
-    entries.push(...result.entries);
-    if (!result.pageInfo.hasMore || !result.pageInfo.nextCursor) break;
-    cursor = result.pageInfo.nextCursor;
-  }
-  const live = entries.map(({ agent }) => agent).filter((agent) => !agent.archivedAt);
-  const ofStream = (agent: (typeof live)[number]) =>
-    agent.labels[STREAM_LABEL] === name || agent.id === record.coordinatorId;
+  const live = await listAgents(paseo);
+  const ofStream = isOfStream(record);
   const workspaces = new Set(live.filter(ofStream).map((agent) => agent.workspaceId).filter((id): id is string => Boolean(id)));
   if (record.workspaceId) workspaces.add(record.workspaceId);
   for (const id of workspaces) {

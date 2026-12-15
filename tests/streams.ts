@@ -62,6 +62,7 @@ const files = (over: Partial<StreamFiles> = {}): StreamFiles => ({
   folder: "/streams/storefront",
   threadModel: null,
   threadThinking: null,
+  paused: false,
   ...over,
 });
 const noInstructions = () => files();

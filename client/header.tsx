@@ -10,7 +10,7 @@ import type { PluginButton, PluginButtonRegistration } from "@getpaseo/plugin/cl
 import type { PluginText } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Text, View } from "react-native";
-import { type StreamRecord, streamArchiveRpc, streamsListRpc } from "../shared/rpc";
+import { type StreamRecord, streamArchiveRpc, streamPauseRpc, streamResumeRpc, streamsListRpc } from "../shared/rpc";
 import { Press, PulseDot } from "./motion";
 import { messages } from "./i18n";
 import { THREADS_PANEL } from "./navigate";
@@ -140,6 +140,19 @@ function menuButton(
           behavior: {
             kind: "action",
             onPress: () => client.openScreen({ screenId: "settings", params: { name: stream.name } }),
+          },
+        },
+        {
+          kind: "item",
+          id: "pause",
+          title: messages.message(stream.pausedAt ? "pause.resumeMenu" : "pause.menu"),
+          icon: stream.pausedAt ? "Play" : "Pause",
+          behavior: {
+            kind: "action",
+            onPress: () =>
+              void client
+                .rpc(stream.pausedAt ? streamResumeRpc : streamPauseRpc, { name: stream.name })
+                .then(onChanged, (error) => console.error("Streams: could not pause or resume the stream", error)),
           },
         },
         {

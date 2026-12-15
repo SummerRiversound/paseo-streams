@@ -19,6 +19,7 @@ import { ringColor, useStreamThreads } from "./stream-threads";
 import { openThread, showStream } from "./navigate";
 import { Press } from "./motion";
 import { NewStreamDialog } from "./new-stream-dialog";
+import { PausedBadge } from "./paused-badge";
 import { messages } from "./i18n";
 
 type Styles = ReturnType<typeof makeStyles>;
@@ -104,6 +105,7 @@ function StoppedCard(props: { stream: StreamRecord; styles: Styles; theme: Plugi
       <Text style={styles.name} numberOfLines={1}>
         {streamTitle(stream)}
       </Text>
+      {stream.pausedAt ? <PausedBadge theme={theme} /> : null}
       <Text style={styles.goal}>{t("screen.coordinatorStopped")}</Text>
       {mutation.error ? <Text style={styles.error}>{mutation.error.message}</Text> : null}
       <Press
@@ -160,6 +162,7 @@ function LiveCard(props: { stream: StreamRecord; styles: Styles; theme: PluginTh
       <Text style={styles.name} numberOfLines={1}>
         {streamTitle(stream)}
       </Text>
+      {stream.pausedAt ? <PausedBadge theme={theme} /> : null}
       {openable && ordered.length === 0 ? <Text style={styles.goal}>{t("screen.noThreads")}</Text> : null}
       {ordered.map(({ group, items }) => (
         <View key={group} style={styles.groupRow}>

@@ -2,18 +2,29 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { join } from "node:path";
 import { STREAMS_ROOT, listStreamFiles, listStreams, readStream, suggestFolders } from "./server/folders";
 import { addStreamNotifications } from "./server/notify";
+import { addPauseGuard } from "./server/paused";
 import { addUntaggedThreadCheck } from "./server/untagged";
 import { addWaitingClear, waitingTool } from "./server/waiting";
 import { threadState } from "./server/state";
-import { archiveStream, createStream, listStreamRecords, restartStream, updateStreamSettings } from "./server/streams";
+import {
+  archiveStream,
+  createStream,
+  listStreamRecords,
+  pauseStream,
+  restartStream,
+  resumeStream,
+  updateStreamSettings,
+} from "./server/streams";
 import { streamThreads } from "./server/threads";
 import {
   foldersSuggestRpc,
   streamArchiveRpc,
   streamCreateRpc,
   streamFilesRpc,
+  streamPauseRpc,
   streamReadRpc,
   streamRestartRpc,
+  streamResumeRpc,
   streamUpdateRpc,
   streamThreadsRpc,
   streamsListRpc,
@@ -46,11 +57,15 @@ export default function contribute(server: PluginServerContext) {
   });
   server.handle(streamUpdateRpc, updateStreamSettings);
   server.handle(streamRestartRpc, restartStream);
+  server.handle(streamPauseRpc, pauseStream);
+  server.handle(streamResumeRpc, resumeStream);
   const offUntagged = addUntaggedThreadCheck(server);
+  const offPause = addPauseGuard(server);
   const offWaiting = addWaitingClear(server);
   const offNotifications = addStreamNotifications(server);
   return () => {
     offUntagged();
+    offPause();
     offWaiting();
     offNotifications();
   };
