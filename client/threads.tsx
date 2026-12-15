@@ -8,7 +8,7 @@ import {
 } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { streamsListRpc } from "../shared/rpc";
-import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
+import { Icon, TextInput, WorkspaceRowBadge } from "@getpaseo/plugin/client/ui";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
@@ -18,7 +18,6 @@ import { type DaemonState, ringColor, useStreamThreads } from "./stream-threads"
 import { STREAM_LABEL, isCoordinator, streamTitle } from "../shared/streams";
 import { Chevron, FadeIn, FlashOnChange, Press } from "./motion";
 import { openThread } from "./navigate";
-import { PausedBadge } from "./paused-badge";
 import { type Translate, messages } from "./i18n";
 
 type Styles = ReturnType<typeof makeStyles>;
@@ -180,6 +179,64 @@ function StatusMark({ group, theme, styles }: { group: Group; theme: PluginTheme
   );
 }
 
+/** A stream's threads under collapsible group headings, Resolved collapsed at first. */
+export function ThreadGroups(props: {
+  ordered: readonly { group: Group; items: readonly AgentRef[] }[];
+  pullRequests: DaemonState["pullRequests"];
+  theme: PluginTheme;
+  compact: boolean;
+  onOpen: (agentId: string, workspaceId: string) => void;
+}) {
+  const { ordered, pullRequests, theme, compact, onOpen } = props;
+  const styles = useMemo(() => makeStyles(theme, compact), [theme, compact]);
+  const { t } = useTranslation(messages);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<Group>>(() => new Set(["resolved"]));
+  const toggle = (group: Group) =>
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (!next.delete(group)) next.add(group);
+      return next;
+    });
+  return (
+    <>
+      {ordered.map(({ group, items }) => {
+        const open = !collapsed.has(group);
+        return (
+          <View key={group}>
+            <Press
+              accessibilityRole="button"
+              accessibilityState={{ expanded: open }}
+              accessibilityLabel={`${t(`group.${group}`)}, ${items.length}`}
+              style={styles.groupHeader}
+              onPress={() => toggle(group)}
+            >
+              <View style={styles.groupRow}>
+                <Text style={styles.groupTitle}>
+                  {t(`group.${group}`)} · {items.length}
+                </Text>
+                <Chevron open={open} color={theme.colors.foregroundMuted} />
+              </View>
+            </Press>
+            {open
+              ? items.map((reference) => (
+                  <ThreadRow
+                    key={reference.key}
+                    reference={reference}
+                    group={group}
+                    pullRequests={pullRequests}
+                    theme={theme}
+                    styles={styles}
+                    onOpen={onOpen}
+                  />
+                ))
+              : null}
+          </View>
+        );
+      })}
+    </>
+  );
+}
+
 export function makeThreadsPanel(client: PluginClientContext) {
   return function ThreadsPanel({ theme, layout, params, navigation, workspaceId }: PluginAgentPanelProps) {
     const openRow = (agentId: string, threadWorkspaceId: string) =>
@@ -191,7 +248,6 @@ export function makeThreadsPanel(client: PluginClientContext) {
       });
     const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
     const { t } = useTranslation(messages);
-    const [collapsed, setCollapsed] = useState<ReadonlySet<Group>>(() => new Set(["resolved"]));
     const [tab, setTab] = useState<"threads" | "context">("threads");
     const [searchOpen, setSearchOpen] = useState(false);
     const [search, setSearch] = useState("");
@@ -219,12 +275,6 @@ export function makeThreadsPanel(client: PluginClientContext) {
         </View>
       );
     }
-    const toggle = (group: Group) =>
-      setCollapsed((current) => {
-        const next = new Set(current);
-        if (!next.delete(group)) next.add(group);
-        return next;
-      });
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
         <View style={styles.tabs} accessibilityRole="tablist">
@@ -315,45 +365,12 @@ export function makeThreadsPanel(client: PluginClientContext) {
               <Text style={styles.headingText}>
                 {t("panel.heading", { stream: record ? streamTitle(record) : slug, count: total })}
               </Text>
-              {record?.pausedAt ? <PausedBadge theme={theme} /> : null}
+              {record?.pausedAt ? <WorkspaceRowBadge icon="Pause" label={t("pause.badge")} tone="warning" /> : null}
             </View>
             {total === 0 ? (
               <Text style={styles.empty}>{t("panel.empty")}</Text>
             ) : null}
-            {ordered.map(({ group, items }) => {
-              const open = !collapsed.has(group);
-              return (
-                <View key={group}>
-                  <Press
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: open }}
-                    accessibilityLabel={`${t(`group.${group}`)}, ${items.length}`}
-                    style={styles.groupHeader}
-                    onPress={() => toggle(group)}
-                  >
-                    <View style={styles.groupRow}>
-                      <Text style={styles.groupTitle}>
-                        {t(`group.${group}`)} · {items.length}
-                      </Text>
-                      <Chevron open={open} color={theme.colors.foregroundMuted} />
-                    </View>
-                  </Press>
-                  {open
-                    ? items.map((reference) => (
-                        <ThreadRow
-                          key={reference.key}
-                          reference={reference}
-                          group={group}
-                          pullRequests={pullRequests}
-                          theme={theme}
-                          styles={styles}
-                          onOpen={openRow}
-                        />
-                      ))
-                    : null}
-                </View>
-              );
-            })}
+            <ThreadGroups ordered={ordered} pullRequests={pullRequests} theme={theme} compact={layout.compact} onOpen={openRow} />
           </>
         ) : null}
       </ScrollView>

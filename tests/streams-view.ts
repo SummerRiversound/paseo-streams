@@ -1,0 +1,80 @@
+/// <reference types="node" />
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  avatarIndex,
+  initialOf,
+  paneFor,
+  selectParams,
+  selectionFor,
+  selectionFromParams,
+  tabFromParam,
+} from "../client/streams-view";
+
+const live = [{ name: "checkout" }, { name: "docs" }];
+const archived = [{ folder: "old-20261201T000000Z" }];
+
+test("the first live stream is selected when nothing is", () => {
+  assert.deepEqual(selectionFor(live, archived, null), { kind: "live", name: "checkout" });
+});
+
+test("a selected stream stays selected while it exists", () => {
+  assert.deepEqual(selectionFor(live, archived, { kind: "live", name: "docs" }), { kind: "live", name: "docs" });
+  assert.deepEqual(selectionFor(live, archived, { kind: "archived", folder: "old-20261201T000000Z" }), {
+    kind: "archived",
+    folder: "old-20261201T000000Z",
+  });
+});
+
+test("a selected stream that is gone falls back to the first live one", () => {
+  assert.deepEqual(selectionFor(live, archived, { kind: "live", name: "deleted" }), { kind: "live", name: "checkout" });
+  assert.deepEqual(selectionFor(live, [], { kind: "archived", folder: "old-20261201T000000Z" }), {
+    kind: "live",
+    name: "checkout",
+  });
+});
+
+test("with no live streams nothing is selected", () => {
+  assert.equal(selectionFor([], archived, null), null);
+});
+
+test("the pane follows the selected stream's state", () => {
+  assert.equal(paneFor(null, false), "empty");
+  assert.equal(paneFor({ kind: "archived", folder: "x" }, false), "archived");
+  assert.equal(paneFor({ kind: "live", name: "x" }, true), "stopped");
+  assert.equal(paneFor({ kind: "live", name: "x" }, false), "live");
+});
+
+test("a stream's avatar colour is the same every time and in range", () => {
+  for (const name of ["checkout", "문서-정리", "a", ""]) {
+    const index = avatarIndex(name, 5);
+    assert.equal(index, avatarIndex(name, 5));
+    assert.ok(index >= 0 && index < 5);
+  }
+  const spread = new Set(["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta"].map((n) => avatarIndex(n, 5)));
+  assert.ok(spread.size > 1);
+});
+
+test("the avatar shows the title's first character, upper-cased", () => {
+  assert.equal(initialOf("checkout speed"), "C");
+  assert.equal(initialOf("  스토어프론트"), "스");
+  assert.equal(initialOf("🚀 launch"), "🚀");
+  assert.equal(initialOf(""), "?");
+});
+
+test("an unknown tab param opens the Summary tab", () => {
+  assert.equal(tabFromParam(undefined), "summary");
+  assert.equal(tabFromParam("nonsense"), "summary");
+  assert.equal(tabFromParam("threads"), "threads");
+  assert.equal(tabFromParam("artifacts"), "artifacts");
+});
+
+test("route params select a live stream, a tab and a confirmation", () => {
+  const params = selectParams("checkout", { tab: "threads", confirm: "remove" });
+  assert.equal(params.select, "checkout");
+  assert.equal(params.tab, "threads");
+  assert.equal(params.confirm, "remove");
+  assert.ok(params.at);
+  assert.deepEqual(selectionFromParams(params), { kind: "live", name: "checkout" });
+  assert.equal(selectionFromParams({}), null);
+});
