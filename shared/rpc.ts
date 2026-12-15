@@ -29,6 +29,8 @@ export const streamRecord = z.object({
   workspaceId: z.string().optional(),
   coordinatorId: z.string().optional(),
   threadModel: z.string().optional(),
+  /** Thinking option id (effort) new threads start with. */
+  threadThinking: z.string().optional(),
 });
 export type StreamRecord = z.infer<typeof streamRecord>;
 
@@ -90,6 +92,7 @@ export const streamUpdateRpc = defineRpc({
     goal: z.string().max(500).optional(),
     repos: z.array(z.string().min(1)).max(20).optional(),
     threadModel: z.string().max(200).nullable().optional(),
+    threadThinking: z.string().max(50).nullable().optional(),
     instructions: z.string().optional(),
     memory: z.string().optional(),
   }),

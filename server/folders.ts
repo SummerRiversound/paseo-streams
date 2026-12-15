@@ -54,6 +54,7 @@ export function readStream(root: string, name: string): StreamFiles | null {
     memoryPath,
     folder: join(root, name),
     threadModel: record.threadModel ?? null,
+    threadThinking: record.threadThinking ?? null,
   };
 }
 
@@ -138,6 +139,7 @@ export interface StreamPatch {
   goal?: string;
   repos?: string[];
   threadModel?: string | null;
+  threadThinking?: string | null;
   instructions?: string;
   memory?: string;
 }
@@ -159,6 +161,10 @@ export function updateStream(root: string, name: string, patch: StreamPatch): vo
   if (patch.threadModel !== undefined) {
     if (patch.threadModel) next.threadModel = patch.threadModel;
     else delete next.threadModel;
+  }
+  if (patch.threadThinking !== undefined) {
+    if (patch.threadThinking) next.threadThinking = patch.threadThinking;
+    else delete next.threadThinking;
   }
   writeRecord(root, next);
   if (patch.instructions !== undefined) writeFileSync(join(root, name, "INSTRUCTIONS.md"), patch.instructions);
