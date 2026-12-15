@@ -5,7 +5,6 @@ import { PulseDot } from "./client/motion";
 import { makeHeaderButtons } from "./client/header";
 import { messages } from "./client/i18n";
 import { streamPane } from "./client/navigate";
-import { StreamSettingsScreen } from "./client/settings-screen";
 import { makeThreadChrome } from "./client/thread-chrome";
 import { addThreadLines } from "./client/thread-line";
 import { makeStreamsSidebarView } from "./client/sidebar-view";
@@ -39,7 +38,6 @@ export default function contribute(client: PluginClientContext) {
   void headers.sync();
   const timer = setInterval(() => void headers.sync(), 30_000);
   client.addScreen({ id: "streams", title: messages.message("streams"), Component: makeStreamsScreen(client, headers.sync) });
-  client.addScreen({ id: "settings", title: messages.message("streamSettings"), Component: StreamSettingsScreen });
   client.addSidebarHeaderItem({ id: "streams", title: messages.message("streams"), Component: StreamsItem });
   client.addSidebarView({
     id: "streams",

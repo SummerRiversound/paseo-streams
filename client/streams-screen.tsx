@@ -37,6 +37,7 @@ import { NewStreamDialog } from "./new-stream-dialog";
 import { BringInPicker } from "./bring-in";
 import { ArtifactsRow, ContextTab, useStreamFiles } from "./files";
 import { ThreadGroups } from "./threads";
+import { StreamSettings, StreamUsage } from "./stream-settings";
 import {
   type Confirm,
   type Selection,
@@ -483,7 +484,7 @@ function LivePreview(props: {
       ? t("tab.threads", { count: activity.total })
       : name === "artifacts"
         ? t("tab.artifacts", { count: artifacts.length })
-        : t("tab.summary");
+        : t(`tab.${name}`);
 
   return (
     <>
@@ -505,7 +506,7 @@ function LivePreview(props: {
           theme={theme}
           styles={styles}
           items={[
-            { icon: "Pencil", label: t("preview.rename"), onPress: () => client.openScreen({ screenId: "settings", params: { name: stream.name } }) },
+            { icon: "Pencil", label: t("preview.rename"), onPress: () => onTab("settings") },
             { icon: "RotateCcw", label: t("restart.menu"), onPress: () => onConfirm("restart") },
             { icon: "Import", label: t("bringIn.menu"), onPress: onBringIn },
             { icon: "Archive", label: t("archive.menu"), onPress: () => onConfirm("archive") },
@@ -601,6 +602,10 @@ function LivePreview(props: {
           <Text style={styles.note}>{t("panel.empty")}</Text>
         )
       ) : null}
+
+      {tab === "usage" ? <StreamUsage name={stream.name} theme={theme} /> : null}
+
+      {tab === "settings" ? <StreamSettings name={stream.name} theme={theme} /> : null}
 
       {tab === "artifacts" ? (
         files.data && workspaceId ? (
