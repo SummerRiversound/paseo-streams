@@ -1,10 +1,10 @@
   :root {
     --s0:#181B1A; --s1:#1E2120; --s2:#272A29; --s3:#434645; --side:#141716;
-    --fg:#E8EAE9; --muted:#A1A5A4; --xmuted:#717574; --accent:#20744A; --accentB:#7ccba0;
+    --fg:#E8EAE9; --muted:#A1A5A4; --xmuted:#A1A5A4; --accent:#20744A; --accentB:#7ccba0;
     --warn:#d9a441; --danger:#c64f43; --border:#2c302f;
   }
   * { box-sizing:border-box; }
-  body { margin:0; background:#0e100f; color:var(--fg); font:14px/1.45 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; }
+  body { margin:0; background:#0e100f; color:var(--fg); font:14px/1.45 system-ui, -apple-system, sans-serif; }
   .page { max-width:1240px; margin:0 auto; padding:32px 24px 80px; }
   h1 { font-size:22px; margin:0 0 6px; }
   h2 { font-size:17px; margin:40px 0 12px; }
@@ -19,8 +19,8 @@
   .vhead { display:flex; align-items:baseline; gap:10px; margin-bottom:10px; }
   .vhead b { font-size:16px; }
   .vhead span { color:var(--muted); font-size:13px; }
-  .rec { background:var(--accent); color:#fff; font-size:11px; padding:1px 8px; border-radius:999px; }
-  .frame { background:var(--s0); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  .vhead .rec { background:var(--accent); color:#fff; font-size:11px; padding:1px 8px; border-radius:999px; }
+  .frame { background:var(--s0); border:1px solid var(--border); border-radius:10px; overflow:hidden; padding:8px; }
   .screen { padding:28px 32px 36px; max-width:860px; margin:0 auto; }
 
   /* shared bits */
@@ -42,7 +42,7 @@
   .row.hover .acts { display:flex; }
   .row.hover .time { display:none; }
   .iconbtn { width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center; border-radius:5px; font-size:13px; }
-  .iconbtn:hover { background:var(--s3); }
+  .iconbtn:hover { background:var(--s2); color:var(--fg); }
   .av { width:20px; height:20px; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:#1b1b1b; flex:none; }
   .badge { font-size:11px; padding:0 7px; border-radius:999px; line-height:17px; }
   .badge.warn { color:var(--warn); background:rgba(217,164,65,.14); }
@@ -52,7 +52,7 @@
   .ring.working { border-color:var(--accentB); border-right-color:transparent; }
   .ring.waiting { border-color:var(--warn); }
   .ring.stopped { border-color:var(--danger); border-style:dashed; }
-  .dim { opacity:.62; }
+  .dim, .dim .title { color:var(--muted); }
   .link { color:var(--accentB); }
   .box { border:1px solid var(--border); border-radius:10px; background:var(--s1); overflow:hidden; }
   .box .row { border-radius:0; padding:12px 14px; border-top:1px solid var(--border); }

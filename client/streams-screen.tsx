@@ -13,7 +13,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, Modal, WorkspaceRowBadge, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import {
   type ArchivedStream,
   type StreamRecord,
@@ -115,6 +115,9 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     },
     menuItem: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, paddingHorizontal: 12, minHeight: 34 },
     menuText: { color: c.foreground, fontSize: 13 },
+    // Web: covers the whole window so a click anywhere outside closes the menu. Native has no
+    // fixed position; there it covers the menu's parent.
+    menuBackdrop: { position: (Platform.OS === "web" ? "fixed" : "absolute") as "absolute", top: 0, right: 0, bottom: 0, left: 0 },
     tabs: { flexDirection: "row" as const, gap: 20, borderBottomWidth: 1, borderBottomColor: c.border, marginTop: 6 },
     tab: { paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: "transparent", marginBottom: -1 },
     tabOn: { borderBottomColor: c.foreground },
@@ -340,6 +343,9 @@ function MoreMenu(props: { title: string; items: { icon: string; label: string; 
   const [open, setOpen] = useState(false);
   return (
     <View style={{ zIndex: 10 }}>
+      {open ? (
+        <Pressable accessibilityLabel={t("preview.closeMenu")} style={styles.menuBackdrop} onPress={() => setOpen(false)} />
+      ) : null}
       <Press
         accessibilityRole="button"
         accessibilityLabel={t("preview.more", { name: title })}
