@@ -14,7 +14,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { streamReadRpc, streamRestartRpc, streamUpdateRpc } from "../shared/rpc";
+import { streamPauseRpc, streamReadRpc, streamRestartRpc, streamResumeRpc, streamUpdateRpc } from "../shared/rpc";
 import { INSTRUCTIONS_LIMIT, streamTitle, threadEffortOptions } from "../shared/streams";
 import { Press } from "./motion";
 import { messages } from "./i18n";
@@ -133,6 +133,16 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
   const [title, setTitle] = useState<string | null>(null);
   const titleInput = useRef<SettingsInputHandle>(null);
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const pauseRpc = useRpc(streamPauseRpc);
+  const resumeRpc = useRpc(streamResumeRpc);
+  const pause = useMutation({
+    mutationFn: (paused: boolean) => (paused ? resumeRpc({ name }) : pauseRpc({ name })),
+    onSuccess: async (_result, paused) => {
+      await queryClient.invalidateQueries({ queryKey: ["streams"] });
+      toast.show(paused ? t("pause.resumed") : t("pause.paused"), { variant: "success" });
+    },
+    onError: (error) => toast.error(error.message),
+  });
   const restartRpc = useRpc(streamRestartRpc);
   const restart = useMutation({
     mutationFn: () => restartRpc({ name }),
@@ -301,6 +311,13 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
 
       <SettingsSection title={t("settings.advanced")}>
         <SettingsCard>
+          <SettingsAction
+            label={record.pausedAt ? t("pause.resumeMenu") : t("pause.menu")}
+            hint={record.pausedAt ? t("pause.resumeHint") : t("pause.hint")}
+            actionLabel={record.pausedAt ? t("pause.resumeButton") : t("pause.button")}
+            disabled={pause.isPending}
+            onPress={() => pause.mutate(Boolean(record.pausedAt))}
+          />
           {confirmRestart ? (
             <SettingsRow label={t("restart.title")} hint={t("restart.body")}>
               <View style={styles.footer}>

@@ -74,6 +74,7 @@ export interface StreamFiles {
   folder: string;
   threadModel: string | null;
   threadThinking: string | null;
+  paused: boolean;
 }
 
 export interface ModelLike {
@@ -197,6 +198,41 @@ export function streamOpen<R extends { labels: Readonly<Record<string, string>>;
   if (instructions) added.push(`Stream instructions:\n${instructions}`);
   if (files) added.push(memoryBlock(files), filesBlock(files));
   if (files && !isCoordinator(request.labels)) added.push(waitingBlock());
+  if (files?.paused) added.push(PAUSED_BLOCK);
   if (added.length === 0) return undefined;
   return { ...request, appendSystemPrompt: [...(request.appendSystemPrompt ?? []), ...added] };
+}
+
+export const PAUSED_BLOCK = "This stream is paused: start no threads and do no work until the user resumes it.";
+export const PAUSE_MESSAGE = "Streams: the user paused this stream. Stop now and end your turn without calling more tools.";
+
+/** What the coordinator hears when its stream resumes: which agents the pause interrupted, and to restart none of them on its own. */
+export function resumeNote(interrupted: readonly { id: string; title: string | null }[], coordinatorId: string | undefined): string {
+  const own = interrupted.some((agent) => agent.id === coordinatorId);
+  const threads = interrupted.filter((agent) => agent.id !== coordinatorId);
+  const lines = ["Streams: the user resumed this stream."];
+  if (threads.length === 0 && !own) lines.push("No thread was running when it was paused.");
+  if (threads.length > 0) {
+    lines.push(`The pause interrupted these threads: ${threads.map((agent) => `"${agent.title ?? "untitled"}" (agent ${agent.id})`).join(", ")}.`);
+  }
+  if (own) lines.push("The pause also interrupted your own turn.");
+  lines.push("Tell the user in one or two sentences what was interrupted; restart nothing unless the user asks.");
+  return lines.join(" ");
+}
+
+/**
+ * The paused stream a newly created agent belongs to: by its stream label, or because a stream's
+ * coordinator created it. A coordinator itself is never caught, so restarting a paused stream works.
+ */
+export function pausedStreamOf<R extends { name: string; coordinatorId?: string; pausedAt?: string }>(
+  labels: Readonly<Record<string, string>>,
+  parentAgentId: string | null,
+  records: readonly R[],
+): R | null {
+  if (isCoordinator(labels)) return null;
+  const parent = parentAgentId ?? labels[PARENT_LABEL];
+  const record = records.find(
+    (stream) => stream.name === labels[STREAM_LABEL] || (parent !== undefined && stream.coordinatorId === parent),
+  );
+  return record?.pausedAt ? record : null;
 }

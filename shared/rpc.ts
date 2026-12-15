@@ -31,6 +31,10 @@ export const streamRecord = z.object({
   threadModel: z.string().optional(),
   /** Thinking option id (effort) new threads start with. */
   threadThinking: z.string().optional(),
+  /** When the user paused the stream; absent while it runs. */
+  pausedAt: z.string().optional(),
+  /** Agents the pause interrupted mid-turn, named to the coordinator on resume. */
+  pausedAgents: z.array(z.string()).optional(),
 });
 export type StreamRecord = z.infer<typeof streamRecord>;
 
@@ -135,4 +139,18 @@ export const streamRestartRpc = defineRpc({
   name: "streams.restart",
   input: z.object({ name: z.string() }),
   output: streamRecord,
+});
+
+/** Interrupts the stream's running agents and archives any agent the stream starts until it resumes. */
+export const streamPauseRpc = defineRpc({
+  name: "streams.pause",
+  input: z.object({ name: z.string() }),
+  output: z.object({ ok: z.literal(true) }),
+});
+
+/** Lifts the pause and tells the coordinator which agents the pause interrupted. */
+export const streamResumeRpc = defineRpc({
+  name: "streams.resume",
+  input: z.object({ name: z.string() }),
+  output: z.object({ ok: z.literal(true) }),
 });

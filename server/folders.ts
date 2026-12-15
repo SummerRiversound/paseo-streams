@@ -55,6 +55,7 @@ export function readStream(root: string, name: string): StreamFiles | null {
     folder: join(root, name),
     threadModel: record.threadModel ?? null,
     threadThinking: record.threadThinking ?? null,
+    paused: Boolean(record.pausedAt),
   };
 }
 

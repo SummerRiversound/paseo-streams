@@ -18,6 +18,7 @@ import { type DaemonState, ringColor, useStreamThreads } from "./stream-threads"
 import { STREAM_LABEL, isCoordinator, streamTitle } from "../shared/streams";
 import { Chevron, FadeIn, FlashOnChange, Press } from "./motion";
 import { openThread } from "./navigate";
+import { PausedBadge } from "./paused-badge";
 import { type Translate, messages } from "./i18n";
 
 type Styles = ReturnType<typeof makeStyles>;
@@ -26,7 +27,8 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
   return {
     screen: { flex: 1, backgroundColor: theme.colors.surface0 },
     body: { padding: compact ? 12 : 16, paddingBottom: 32 },
-    heading: { color: theme.colors.foregroundMuted, fontSize: 13, marginTop: 12, marginBottom: 4 },
+    heading: { marginTop: 12, marginBottom: 4 },
+    headingText: { color: theme.colors.foregroundMuted, fontSize: 13 },
     groupHeader: { paddingVertical: 10, minHeight: 44, justifyContent: "center" as const, marginTop: 8 },
     groupTitle: { color: theme.colors.foregroundMuted, fontSize: 14 },
     row: {
@@ -309,9 +311,12 @@ export function makeThreadsPanel(client: PluginClientContext) {
         {tab === "threads" ? (
           <>
             {files.data ? <ArtifactsRow files={files.data.artifacts} theme={theme} workspaceId={workspaceId} /> : null}
-            <Text style={styles.heading}>
-              {t("panel.heading", { stream: record ? streamTitle(record) : slug, count: total })}
-            </Text>
+            <View style={[styles.groupRow, styles.heading]}>
+              <Text style={styles.headingText}>
+                {t("panel.heading", { stream: record ? streamTitle(record) : slug, count: total })}
+              </Text>
+              {record?.pausedAt ? <PausedBadge theme={theme} /> : null}
+            </View>
             {total === 0 ? (
               <Text style={styles.empty}>{t("panel.empty")}</Text>
             ) : null}

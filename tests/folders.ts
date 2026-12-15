@@ -41,6 +41,7 @@ test("a created stream is listed and read back with its goal, repositories and i
     folder: join(base, "storefront"),
     threadModel: null,
     threadThinking: null,
+    paused: false,
   });
 });
 

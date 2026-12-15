@@ -18,6 +18,7 @@ You send work to one coordinator chat. It starts a thread, another Paseo agent, 
 - **New stream.** Name a stream in any language, add an optional goal, pick repositories from your Paseo projects or type a path with folder completion, and link files or folders into the stream's context. ⌘Enter creates it and opens it.
 - **Suggested threads.** When the work is not clear yet, the coordinator suggests threads instead of starting them: a card with a Start button per thread when the Generative UI plugin is installed, a numbered list otherwise.
 - **Restart and rename.** A stream whose coordinator stopped shows **Coordinator stopped** with a **Restart** button in Streams, and **Advanced → Restart coordinator** in the stream's settings starts a new coordinator chat at any time. Threads keep running, and the new coordinator finds earlier threads by the stream label. **Name** in the settings renames the stream everywhere it shows; its folder and label keep their first name.
+- **Pause and resume.** **Pause stream** in the stream menu or under Advanced in its settings stops the coordinator and threads that are working, and the stream shows **Paused** on its card and in the Overview pane. While paused, a thread the stream starts is archived at once and the coordinator is told why. **Resume stream** lets work go on: the coordinator tells you which threads the pause interrupted and restarts none of them unless you ask.
 - **Archive.** Archiving a stream archives its coordinator, its threads and the workspaces that hold only them, and keeps the stream's files.
 
 Streams itself never merges, pushes or archives anything you did not choose. What threads do in your repositories follows the coordinator, the stream's instructions and your answers.
@@ -34,6 +35,7 @@ The coordinator is a Claude agent in auto mode on Paseo's default Claude model. 
 
 ## Data and permissions
 
+- Pausing sends each working agent of the stream a message that interrupts its turn and tells it to stop; stream.json records when the stream was paused and which agents were interrupted. An agent of a paused stream that opens is told to do no work until the stream resumes.
 - When an agent of a stream opens, the plugin adds the coordinator instructions, the stream's goal and repository paths, `INSTRUCTIONS.md`, `MEMORY.md` and the stream folder paths to that agent's system prompt. That text goes to the agent's provider with every turn. Instructions are cut at 16,000 characters; of the notes, the newest 16,000 characters are kept. Agents are told to read `MEMORY.md` again before each new task, since other agents add notes while they work.
 - The plugin writes only inside `~/Streams`. To complete a typed path it lists the folder names under that path. Pull request state comes from Paseo's own GitHub information. The plugin makes no network requests.
 - The coordinator runs in auto mode, and agents of a stream write `MEMORY.md` and `artifacts/` without asking.
@@ -49,3 +51,4 @@ The coordinator is a Claude agent in auto mode on Paseo's default Claude model. 
 - The Streams sidebar view redraws the workspace list without Paseo's badges, pull request marks or pinning.
 - After a restart, threads an earlier coordinator started do not report their finish to the new coordinator chat; the new coordinator reads them with Paseo's agent list.
 - Renaming a stream does not retitle its current coordinator chat, since plugins cannot rename agents; a restarted coordinator takes the new name.
+- Pausing interrupts a turn but cannot cancel work an agent already started outside it, such as a background shell, and an agent that opened while the stream was paused keeps that note until it opens again; the resume message tells the coordinator the stream runs again.
