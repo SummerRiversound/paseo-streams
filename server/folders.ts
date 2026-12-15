@@ -136,6 +136,7 @@ export function writeRecord(root: string, record: StreamRecord): void {
 }
 
 export interface StreamPatch {
+  title?: string;
   goal?: string;
   repos?: string[];
   threadModel?: string | null;
@@ -145,7 +146,7 @@ export interface StreamPatch {
 }
 
 /** Validates the whole patch before writing any file, so a refused update changes nothing. */
-export function updateStream(root: string, name: string, patch: StreamPatch): void {
+export function updateStream(root: string, name: string, patch: StreamPatch): StreamRecord {
   if (!isStreamName(name)) throw new Error(`Stream name "${name}" is not a plain name.`);
   const record = readRecord(root, name);
   if (!record) throw new Error(`Stream "${name}" does not exist.`);
@@ -156,6 +157,11 @@ export function updateStream(root: string, name: string, patch: StreamPatch): vo
     }
   }
   const next: StreamRecord = { ...record };
+  // Only the title changes; the folder name is the stream's label on every agent, which plugins cannot rewrite.
+  if (patch.title !== undefined) {
+    if (patch.title.trim()) next.title = patch.title.trim();
+    else delete next.title;
+  }
   if (patch.goal !== undefined) next.goal = patch.goal.trim();
   if (patch.repos !== undefined) next.repos = patch.repos;
   if (patch.threadModel !== undefined) {
@@ -169,6 +175,7 @@ export function updateStream(root: string, name: string, patch: StreamPatch): vo
   writeRecord(root, next);
   if (patch.instructions !== undefined) writeFileSync(join(root, name, "INSTRUCTIONS.md"), patch.instructions);
   if (patch.memory !== undefined) writeFileSync(join(root, name, "MEMORY.md"), patch.memory);
+  return next;
 }
 
 /** Undo for a create that failed after its folder was made; never called on an existing stream. */

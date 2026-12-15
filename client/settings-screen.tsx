@@ -1,8 +1,10 @@
 import { type PluginScreenProps, usePaseo, useRpc, useTranslation } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import {
+  SettingsAction,
   SettingsCard,
   SettingsInput,
+  type SettingsInputHandle,
   SettingsRow,
   SettingsSection,
   SettingsSelect,
@@ -10,15 +12,16 @@ import {
   useToast,
 } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { streamReadRpc, streamUpdateRpc } from "../shared/rpc";
+import { streamReadRpc, streamRestartRpc, streamUpdateRpc } from "../shared/rpc";
 import { INSTRUCTIONS_LIMIT, streamTitle, threadEffortOptions } from "../shared/streams";
 import { Press } from "./motion";
 import { messages } from "./i18n";
 
 type Styles = ReturnType<typeof makeStyles>;
 type Patch = {
+  title?: string;
   goal?: string;
   repos?: string[];
   threadModel?: string | null;
@@ -127,6 +130,19 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
     queryFn: async () => (await paseo.providers.listModels("claude")).models ?? [],
   });
   const [goal, setGoal] = useState<string | null>(null);
+  const [title, setTitle] = useState<string | null>(null);
+  const titleInput = useRef<SettingsInputHandle>(null);
+  const [confirmRestart, setConfirmRestart] = useState(false);
+  const restartRpc = useRpc(streamRestartRpc);
+  const restart = useMutation({
+    mutationFn: () => restartRpc({ name }),
+    onSuccess: async () => {
+      setConfirmRestart(false);
+      await queryClient.invalidateQueries({ queryKey: ["streams"] });
+      toast.show(t("restart.done"), { variant: "success" });
+    },
+    onError: (error) => toast.error(error.message),
+  });
   const save = useMutation({
     mutationFn: (patch: Patch) => update({ name, ...patch }),
     onSuccess: async () => {
@@ -165,7 +181,37 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
 
       <SettingsSection title={t("settings.general")}>
         <SettingsCard>
-          <SettingsRow label={t("settings.name")} hint={t("settings.folder", { folder })} />
+          <SettingsInput
+            ref={titleInput}
+            label={t("settings.name")}
+            hint={t("settings.nameHint", { folder })}
+            initialValue={streamTitle(record)}
+            placeholder={record.name}
+            onChangeText={setTitle}
+          />
+          {title !== null && title !== streamTitle(record) ? (
+            <SettingsRow label="">
+              <View style={styles.footer}>
+                <Press
+                  accessibilityRole="button"
+                  style={[styles.button, styles.secondary]}
+                  onPress={() => {
+                    titleInput.current?.replaceText(streamTitle(record));
+                    setTitle(null);
+                  }}
+                >
+                  <Text style={styles.secondaryText}>{t("settings.discard")}</Text>
+                </Press>
+                <Press
+                  accessibilityRole="button"
+                  style={[styles.button, styles.primary]}
+                  onPress={() => save.mutate({ title }, { onSuccess: () => setTitle(null) })}
+                >
+                  <Text style={styles.primaryText}>{t("settings.saveName")}</Text>
+                </Press>
+              </View>
+            </SettingsRow>
+          ) : null}
           <SettingsInput
             label={t("settings.goal")}
             hint={t("settings.goalHint")}
@@ -251,6 +297,36 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
             })
           }
         />
+      </SettingsSection>
+
+      <SettingsSection title={t("settings.advanced")}>
+        <SettingsCard>
+          {confirmRestart ? (
+            <SettingsRow label={t("restart.title")} hint={t("restart.body")}>
+              <View style={styles.footer}>
+                <Press accessibilityRole="button" style={[styles.button, styles.secondary]} onPress={() => setConfirmRestart(false)}>
+                  <Text style={styles.secondaryText}>{t("cancel")}</Text>
+                </Press>
+                <Press
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: restart.isPending }}
+                  disabled={restart.isPending}
+                  style={[styles.button, styles.primary, restart.isPending && { opacity: 0.5 }]}
+                  onPress={() => restart.mutate()}
+                >
+                  <Text style={styles.primaryText}>{restart.isPending ? t("restart.busy") : t("restart.button")}</Text>
+                </Press>
+              </View>
+            </SettingsRow>
+          ) : (
+            <SettingsAction
+              label={t("restart.menu")}
+              hint={t("restart.hint")}
+              actionLabel={t("restart.button")}
+              onPress={() => setConfirmRestart(true)}
+            />
+          )}
+        </SettingsCard>
       </SettingsSection>
     </ScrollView>
   );

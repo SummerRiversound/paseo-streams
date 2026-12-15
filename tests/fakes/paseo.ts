@@ -1,0 +1,81 @@
+import type { PluginHandlerContext } from "@getpaseo/plugin/server";
+import { PARENT_LABEL } from "../../shared/streams";
+
+export interface FakeAgent {
+  id: string;
+  workspaceId: string;
+  title?: string | null;
+  labels: Record<string, string>;
+  archivedAt?: string | null;
+}
+
+/**
+ * The slice of Paseo's API the stream handlers call, over agents and workspaces held in memory.
+ * Like the daemon, a workspace lookup misses an archived workspace, an agent lookup still finds an
+ * archived agent with its archivedAt set, a list leaves archived agents out unless asked, and detach
+ * drops the parent label. Not imitated: archiving a parent does not cascade to its children here.
+ * `calls` records each change in order.
+ */
+export function fakePaseo(agents: FakeAgent[] = [], archivedWorkspaces: string[] = []) {
+  const byId = new Map(agents.map((agent) => [agent.id, { ...agent }]));
+  const workspaces = new Set(agents.map((agent) => agent.workspaceId).filter((id) => !archivedWorkspaces.includes(id)));
+  const calls: string[] = [];
+  let next = 0;
+  const handle = (agent: FakeAgent) => ({
+    id: agent.id,
+    workspaceId: agent.workspaceId,
+    refresh: async () => ({ agent: byId.get(agent.id)! }),
+  });
+  const add = (workspaceId: string, options: { title?: string; labels?: Record<string, string> }) => {
+    const agent = { id: `agent-${++next}`, workspaceId, title: options.title ?? null, labels: options.labels ?? {}, archivedAt: null };
+    byId.set(agent.id, agent);
+    calls.push(`create ${agent.id} in ${workspaceId}`);
+    return handle(agent);
+  };
+  const paseo = {
+    providers: { listModels: async () => ({ models: [{ id: "claude-opus-5-5", isDefault: true }] }) },
+    agents: {
+      list: async ({ filter }: { filter?: { labels?: Record<string, string>; includeArchived?: boolean } }) => ({
+        entries: [...byId.values()]
+          .filter((agent) => filter?.includeArchived || !agent.archivedAt)
+          .filter((agent) => Object.entries(filter?.labels ?? {}).every(([key, value]) => agent.labels[key] === value))
+          .map((agent) => ({ agent: { ...agent, archivedAt: agent.archivedAt ?? null } })),
+        pageInfo: { hasMore: false, nextCursor: null },
+      }),
+      create: async (options: { title?: string; labels?: Record<string, string> }) => {
+        const workspaceId = `ws-new-${++next}`;
+        workspaces.add(workspaceId);
+        return add(workspaceId, options);
+      },
+      ref: (id: string) => ({
+        refresh: async () => (byId.has(id) ? { agent: byId.get(id)! } : null),
+        detach: async () => {
+          calls.push(`detach ${id}`);
+          const { [PARENT_LABEL]: _parent, ...labels } = byId.get(id)!.labels;
+          byId.get(id)!.labels = labels;
+        },
+        archive: async () => {
+          calls.push(`archive ${id}`);
+          byId.get(id)!.archivedAt = "2026-12-15T00:00:00.000Z";
+          return { archivedAt: "2026-12-15T00:00:00.000Z" };
+        },
+      }),
+    },
+    workspaces: {
+      ref: (id: string) => ({
+        refresh: async () => (workspaces.has(id) ? { id, archivingAt: null } : null),
+        setTitle: async (title: string | null) => {
+          calls.push(`title ${id} ${title}`);
+          return { title };
+        },
+        agents: {
+          create: async (options: { title?: string; labels?: Record<string, string> }) => {
+            if (!workspaces.has(id)) throw new Error(`Workspace ${id} has no available directory`);
+            return add(id, options);
+          },
+        },
+      }),
+    },
+  };
+  return { calls, agents: byId, context: { paseo } as unknown as PluginHandlerContext };
+}

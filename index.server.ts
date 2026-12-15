@@ -1,11 +1,11 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { join } from "node:path";
-import { STREAMS_ROOT, listStreamFiles, listStreams, readStream, suggestFolders, updateStream } from "./server/folders";
+import { STREAMS_ROOT, listStreamFiles, listStreams, readStream, suggestFolders } from "./server/folders";
 import { addStreamNotifications } from "./server/notify";
 import { addUntaggedThreadCheck } from "./server/untagged";
 import { addWaitingClear, waitingTool } from "./server/waiting";
 import { threadState } from "./server/state";
-import { archiveStream, createStream, listStreamRecords } from "./server/streams";
+import { archiveStream, createStream, listStreamRecords, restartStream, updateStreamSettings } from "./server/streams";
 import { streamThreads } from "./server/threads";
 import {
   foldersSuggestRpc,
@@ -13,6 +13,7 @@ import {
   streamCreateRpc,
   streamFilesRpc,
   streamReadRpc,
+  streamRestartRpc,
   streamUpdateRpc,
   streamThreadsRpc,
   streamsListRpc,
@@ -43,10 +44,8 @@ export default function contribute(server: PluginServerContext) {
     if (!record || !files) throw new Error(`Stream "${name}" does not exist.`);
     return { record, folder: files.folder, instructions: files.instructions, memory: files.memory };
   });
-  server.handle(streamUpdateRpc, async ({ name, ...patch }) => {
-    updateStream(STREAMS_ROOT, name, patch);
-    return { ok: true as const };
-  });
+  server.handle(streamUpdateRpc, updateStreamSettings);
+  server.handle(streamRestartRpc, restartStream);
   const offUntagged = addUntaggedThreadCheck(server);
   const offWaiting = addWaitingClear(server);
   const offNotifications = addStreamNotifications(server);

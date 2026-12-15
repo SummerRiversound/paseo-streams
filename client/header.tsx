@@ -172,7 +172,11 @@ function menuButton(
  */
 export function makeHeaderButtons(client: PluginClientContext) {
   // In the mock's order: the stream menu, then the Threads toggle, then settings.
-  const registered = new Map<string, PluginButtonRegistration<PluginText>[]>();
+  const registered = new Map<string, { coordinatorId: string; buttons: PluginButtonRegistration<PluginText>[] }>();
+  const remove = (workspaceId: string) => {
+    for (const button of registered.get(workspaceId)?.buttons ?? []) button.remove();
+    registered.delete(workspaceId);
+  };
 
   async function sync() {
     const { streams } = await client.rpc(streamsListRpc, {});
@@ -183,11 +187,13 @@ export function makeHeaderButtons(client: PluginClientContext) {
       live.add(workspaceId);
       const menu = menuButton(client, stream, streams, () => void sync());
       const existing = registered.get(workspaceId);
-      if (existing) {
-        existing[0]?.update(menu);
+      if (existing?.coordinatorId === coordinatorId) {
+        existing.buttons[0]?.update(menu);
         continue;
       }
-      registered.set(workspaceId, [
+      // A coordinator restarted in the same workspace needs a Threads toggle bound to the new agent.
+      if (existing) remove(workspaceId);
+      registered.set(workspaceId, { coordinatorId, buttons: [
         client.addHeaderButton({ id: "stream", workspaceId, button: menu }),
         client.addHeaderButton({
           id: "threads",
@@ -210,20 +216,15 @@ export function makeHeaderButtons(client: PluginClientContext) {
             },
           },
         }),
-      ]);
+      ] });
     }
-    for (const [workspaceId, buttons] of registered) {
-      if (live.has(workspaceId)) continue;
-      for (const button of buttons) button.remove();
-      registered.delete(workspaceId);
-    }
+    for (const workspaceId of [...registered.keys()]) if (!live.has(workspaceId)) remove(workspaceId);
   }
 
   return {
     sync: () => sync().catch((error) => console.error("Streams: could not update header buttons", error)),
     dispose: () => {
-      for (const buttons of registered.values()) for (const button of buttons) button.remove();
-      registered.clear();
+      for (const workspaceId of [...registered.keys()]) remove(workspaceId);
     },
   };
 }

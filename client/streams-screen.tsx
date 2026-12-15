@@ -3,16 +3,17 @@ import {
   type PluginScreenProps,
   useAgent,
   useAgents,
+  usePaseo,
   useRpc,
   useTranslation,
 } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { type StreamRecord, streamsListRpc } from "../shared/rpc";
-import { isThreadOf, streamTitle } from "../shared/streams";
+import { type StreamRecord, streamRestartRpc, streamsListRpc } from "../shared/rpc";
+import { coordinatorStopped, isThreadOf, streamTitle } from "../shared/streams";
 import { agoParts } from "../shared/status";
 import { ringColor, useStreamThreads } from "./stream-threads";
 import { openThread, showStream } from "./navigate";
@@ -62,12 +63,72 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
       backgroundColor: theme.colors.accent,
     },
     buttonText: { color: theme.colors.accentForeground, fontSize: 14, fontWeight: "600" as const },
+    restart: { alignSelf: "flex-start" as const, minHeight: 32, marginTop: "auto" as const },
     error: { color: theme.colors.statusDanger, fontSize: 13 },
     muted: { color: theme.colors.foregroundMuted, fontSize: 14 },
   };
 }
 
-function StreamCard(props: { stream: StreamRecord; styles: Styles; theme: PluginTheme; onOpen: OpenStream }) {
+/**
+ * Whether the stream's coordinator is gone or archived, read from the daemon: the app's agent list
+ * leaves archived agents out, so it cannot tell an archived coordinator from one not loaded yet.
+ */
+function useCoordinatorStopped(stream: StreamRecord): boolean {
+  const paseo = usePaseo();
+  const query = useQuery({
+    queryKey: ["streams", "coordinator", stream.coordinatorId ?? ""],
+    queryFn: async () => {
+      if (!stream.coordinatorId) return null;
+      const agent = (await paseo.agents.ref(stream.coordinatorId).refresh())?.agent;
+      return agent ? { archivedAt: agent.archivedAt ?? null } : null;
+    },
+  });
+  return query.isSuccess && coordinatorStopped(stream, query.data);
+}
+
+/** A stream whose coordinator stopped: its title, that it stopped, and a Restart button. */
+function StoppedCard(props: { stream: StreamRecord; styles: Styles; theme: PluginTheme; onStreamsChanged: () => void }) {
+  const { stream, styles, theme, onStreamsChanged } = props;
+  const { t } = useTranslation(messages);
+  const queryClient = useQueryClient();
+  const restart = useRpc(streamRestartRpc);
+  const mutation = useMutation({
+    mutationFn: () => restart({ name: stream.name }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["streams"] });
+      onStreamsChanged();
+    },
+  });
+  return (
+    <View style={styles.card}>
+      <Text style={styles.name} numberOfLines={1}>
+        {streamTitle(stream)}
+      </Text>
+      <Text style={styles.goal}>{t("screen.coordinatorStopped")}</Text>
+      {mutation.error ? <Text style={styles.error}>{mutation.error.message}</Text> : null}
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={t("screen.restartStream", { name: streamTitle(stream) })}
+        accessibilityState={{ disabled: mutation.isPending }}
+        disabled={mutation.isPending}
+        style={[styles.button, styles.restart, mutation.isPending && { opacity: 0.5 }]}
+        onPress={() => mutation.mutate()}
+      >
+        <Icon name="RotateCcw" size={14} color={theme.colors.accentForeground} />
+        <Text style={styles.buttonText}>{mutation.isPending ? t("restart.busy") : t("restart.button")}</Text>
+      </Press>
+    </View>
+  );
+}
+
+function StreamCard(props: { stream: StreamRecord; styles: Styles; theme: PluginTheme; onOpen: OpenStream; onStreamsChanged: () => void }) {
+  const { stream, styles, theme, onOpen, onStreamsChanged } = props;
+  const stopped = useCoordinatorStopped(stream);
+  if (stopped) return <StoppedCard stream={stream} styles={styles} theme={theme} onStreamsChanged={onStreamsChanged} />;
+  return <LiveCard stream={stream} styles={styles} theme={theme} onOpen={onOpen} />;
+}
+
+function LiveCard(props: { stream: StreamRecord; styles: Styles; theme: PluginTheme; onOpen: OpenStream }) {
   const { stream, styles, theme, onOpen } = props;
   const { t } = useTranslation(messages);
   const [coordinatorRef] = useAgents({ where: (agent) => agent.id === stream.coordinatorId });
@@ -99,7 +160,6 @@ function StreamCard(props: { stream: StreamRecord; styles: Styles; theme: Plugin
       <Text style={styles.name} numberOfLines={1}>
         {streamTitle(stream)}
       </Text>
-      {!openable ? <Text style={styles.goal}>{t("screen.noCoordinator")}</Text> : null}
       {openable && ordered.length === 0 ? <Text style={styles.goal}>{t("screen.noThreads")}</Text> : null}
       {ordered.map(({ group, items }) => (
         <View key={group} style={styles.groupRow}>
@@ -161,7 +221,14 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
         {query.data ? (
           <View style={styles.grid}>
             {query.data.streams.map((stream) => (
-              <StreamCard key={stream.name} stream={stream} styles={styles} theme={theme} onOpen={openStream} />
+              <StreamCard
+                key={stream.name}
+                stream={stream}
+                styles={styles}
+                theme={theme}
+                onOpen={openStream}
+                onStreamsChanged={onStreamsChanged}
+              />
             ))}
             <Press
               accessibilityRole="button"

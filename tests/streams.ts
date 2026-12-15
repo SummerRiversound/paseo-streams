@@ -249,3 +249,9 @@ test("thread efforts come from the thread model, or from the default model when 
   assert.deepEqual(threadEffortOptions(models, "claude/claude-haiku-4-5"), []);
   assert.deepEqual(threadEffortOptions(models, "claude/missing"), []);
 });
+
+test("the coordinator is told to list the stream's earlier threads by their label before routing", () => {
+  const added = streamOpen(openRequest(coordinator.labels), noInstructions)?.appendSystemPrompt?.[0] ?? "";
+  assert.match(added, /list_agents/);
+  assert.match(added, /earlier threads/);
+});

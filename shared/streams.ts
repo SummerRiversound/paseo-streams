@@ -1,5 +1,7 @@
 export const STREAM_LABEL = "streams/stream";
 export const ROLE_LABEL = "streams/role";
+/** The label Paseo puts on an agent another agent created, naming that parent. */
+export const PARENT_LABEL = "paseo.parent-agent-id";
 
 export interface AgentLike {
   id: string;
@@ -13,6 +15,11 @@ export function isThreadOf(agent: AgentLike, coordinator: AgentLike): boolean {
   if (agent.id === coordinator.id || isCoordinator(agent.labels)) return false;
   const stream = coordinator.labels[STREAM_LABEL];
   return (stream !== undefined && agent.labels[STREAM_LABEL] === stream) || agent.parentAgentId === coordinator.id;
+}
+
+/** A stream needs a new coordinator when none is recorded, or the recorded one is gone or archived. */
+export function coordinatorStopped(record: { coordinatorId?: string }, agent: { archivedAt?: string | null } | null): boolean {
+  return !record.coordinatorId || !agent || Boolean(agent.archivedAt);
 }
 
 export function isCoordinator(labels: Readonly<Record<string, string>>): boolean {
@@ -38,6 +45,7 @@ export function coordinatorInstructions(
     "- Hand each piece of real work to a thread: create a new agent with the Paseo create_agent tool, one agent per task, and say which thread got it.",
     `- Every thread you create carries the label {"${STREAM_LABEL}": "${stream}"} (create_agent labels) and keeps notifyOnFinish on, so its report comes back to you.`,
     "- Send follow-ups on a task to the thread already doing it instead of starting a new one.",
+    `- To see what earlier threads of this stream did (for example after the coordinator was restarted), list the agents with that label using the Paseo list_agents tool before you route work.`,
     "- When a thread reports back, tell the user in one or two sentences what finished, what is blocked, and what needs them.",
     "- When the work is not clear yet, or the user asks what you could do, suggest threads instead of starting them.",
     '  If your instructions include the Inline UI reference (```ui blocks), show the suggestions as one block: Card("Start new threads", [Table(["Thread", "Start"], [[Text("**<thread title>**  \\n<one line on why>"), Row([Button("Start", Send("Start thread: <thread title>")), Button("Skip", Send("Skip suggested thread: <thread title>"), variant: "secondary")])], ...]), Button("Start <N> threads", Send("Start these threads: <title>; <title>"), variant: "primary")]).',
