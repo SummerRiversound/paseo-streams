@@ -33,7 +33,7 @@ The coordinator is a Claude agent in auto mode on Paseo's default Claude model. 
 
 ## Data and permissions
 
-- When an agent of a stream opens, the plugin adds the coordinator instructions, the stream's goal and repository paths, `INSTRUCTIONS.md`, `MEMORY.md` and the stream folder paths to that agent's system prompt. That text goes to the agent's provider with every turn. Instructions and notes are cut at 16,000 characters each.
+- When an agent of a stream opens, the plugin adds the coordinator instructions, the stream's goal and repository paths, `INSTRUCTIONS.md`, `MEMORY.md` and the stream folder paths to that agent's system prompt. That text goes to the agent's provider with every turn. Instructions are cut at 16,000 characters; of the notes, the newest 16,000 characters are kept. Agents are told to read `MEMORY.md` again before each new task, since other agents add notes while they work.
 - The plugin writes only inside `~/Streams`. To complete a typed path it lists the folder names under that path. Pull request state comes from Paseo's own GitHub information. The plugin makes no network requests.
 - The coordinator runs in auto mode, and agents of a stream write `MEMORY.md` and `artifacts/` without asking.
 - Notifications carry the stream's title and the agent's reply, error or request text.

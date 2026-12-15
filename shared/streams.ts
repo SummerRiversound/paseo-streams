@@ -73,12 +73,24 @@ export function filesBlock(files: StreamFiles): string {
   ].join("\n");
 }
 
+/** Notes are appended, so a memory over the limit keeps its end, from the first whole line in it. */
+function newestNotes(memory: string | null): { notes: string; cut: boolean } | null {
+  const notes = memory?.trim();
+  if (!notes) return null;
+  if (notes.length <= INSTRUCTIONS_LIMIT) return { notes, cut: false };
+  const tail = notes.slice(-INSTRUCTIONS_LIMIT);
+  const lineStart = tail.indexOf("\n");
+  return { notes: lineStart === -1 ? tail : tail.slice(lineStart + 1), cut: true };
+}
+
 export function memoryBlock(files: StreamFiles): string {
-  const notes = files.memory?.trim().slice(0, INSTRUCTIONS_LIMIT);
+  const kept = newestNotes(files.memory);
+  const heading = kept?.cut ? `Current notes (older ones left out; the file holds them all):` : "Current notes:";
   return [
     `Stream memory (${files.memoryPath}): notes every agent of this stream shares.`,
     "- To remember a requirement, decision or pitfall for the stream, append one short line to that file; to forget one, delete its line. Save only what later threads need.",
-    notes ? `Current notes:\n${notes}` : "No notes yet.",
+    `- Other agents of the stream add notes while you work: read ${files.memoryPath} again before you start a new task.`,
+    kept ? `${heading}\n${kept.notes}` : "No notes yet.",
   ].join("\n");
 }
 

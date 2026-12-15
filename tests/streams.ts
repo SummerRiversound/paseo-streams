@@ -138,11 +138,32 @@ test("a stream with no memory yet still tells agents where to write the first no
   assert.match(block ?? "", /No notes yet/);
 });
 
-test("memory longer than the limit is cut at the limit", () => {
-  const long = "y".repeat(INSTRUCTIONS_LIMIT + 10);
+test("memory longer than the limit keeps its newest notes, starting at a whole line", () => {
+  const old = Array.from({ length: 2000 }, (_, i) => `- old note ${i}`).join("\n");
+  const memory = `${old}\n- newest decision: target develop\n`;
+  const [block] = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), () => files({ memory }))?.appendSystemPrompt ?? [];
+  assert.match(block ?? "", /newest decision: target develop/);
+  assert.doesNotMatch(block ?? "", /- old note 0\n/);
+  assert.match(block ?? "", /Current notes \(older ones left out[^)]*\):\n- old note \d+\n/);
+  const notes = (block ?? "").split(/Current notes[^\n]*\n/)[1] ?? "";
+  assert.ok(notes.length <= INSTRUCTIONS_LIMIT);
+});
+
+test("one note longer than the limit keeps its end", () => {
+  const long = `${"y".repeat(INSTRUCTIONS_LIMIT)}z`;
   const [block] = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), () => files({ memory: long }))?.appendSystemPrompt ?? [];
-  assert.equal(block?.includes("y".repeat(INSTRUCTIONS_LIMIT + 1)), false);
-  assert.equal(block?.includes("y".repeat(INSTRUCTIONS_LIMIT)), true);
+  assert.equal(block?.includes(`${"y".repeat(INSTRUCTIONS_LIMIT - 1)}z`), true);
+  assert.equal(block?.includes("y".repeat(INSTRUCTIONS_LIMIT)), false);
+});
+
+test("memory within the limit is shown whole, without a left-out note", () => {
+  const [block] = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), () => files({ memory: "- one\n- two\n" }))?.appendSystemPrompt ?? [];
+  assert.match(block ?? "", /Current notes:\n- one\n- two/);
+});
+
+test("agents are told to read the memory file again before a new task", () => {
+  const [block] = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), noInstructions)?.appendSystemPrompt ?? [];
+  assert.match(block ?? "", /read .*MEMORY\.md again before you start a new task/);
 });
 
 test("a stream label that is not a plain name never reaches the file reader", () => {
