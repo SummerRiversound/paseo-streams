@@ -69,6 +69,12 @@ test("an unknown tab param opens the Summary tab", () => {
   assert.equal(tabFromParam("artifacts"), "artifacts");
 });
 
+test("the settings and usage entries open their tabs", () => {
+  assert.equal(tabFromParam("usage"), "usage");
+  assert.equal(tabFromParam("settings"), "settings");
+  assert.equal(tabFromParam(selectParams("checkout", { tab: "settings" }).tab), "settings");
+});
+
 test("route params select a live stream, a tab and a confirmation", () => {
   const params = selectParams("checkout", { tab: "threads", confirm: "remove" });
   assert.equal(params.select, "checkout");

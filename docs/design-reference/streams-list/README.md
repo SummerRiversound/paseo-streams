@@ -10,7 +10,7 @@ The reference mock is [split.html](split.html) (styles in [shared.css](shared.cs
 - **Pressing a row previews, it does not navigate.** Only the filled **Open** button goes into the coordinator chat. Double-click to open was left out: React Native's `Pressable` has no double-press event.
 - **One filled button per view:** **New stream** on the list, **Open** on a live preview, **Restart** on a stopped one, **Reopen** on an archived one.
 - **Preview header:** title, then goal and repository names on one muted line, then Pause/Resume, **⋯** (Rename, Restart coordinator, Bring in a session, Archive, Delete…) and **Open**.
-- **Tabs copy the Overview pane's tab row:** Summary (default), Threads with a count, Artifacts with a count.
+- **Tabs copy the Overview pane's tab row:** Summary (default), Threads with a count, Artifacts with a count, Usage, Settings. Usage and Settings replace the old standalone settings screen; **⋯ → Rename** and every settings entry open the Settings tab.
 - **Summary:** four metric tiles (needs reply, working, cost, last activity), a card per thread waiting on you with its recorded question and **Go answer**, then the Overview pane's artifact cards (`ArtifactsRow` from `client/files.tsx`).
 - **Threads and Artifacts reuse the Overview pane's pieces** (`ThreadGroups` from `client/threads.tsx`, `ContextTab` from `client/files.tsx`), not copies.
 - **Archived streams** sit in a collapsed "Archived · N" section with the same row shape, in `foregroundMuted` text rather than opacity, so contrast holds.

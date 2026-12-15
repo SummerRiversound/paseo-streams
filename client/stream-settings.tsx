@@ -1,4 +1,4 @@
-import { type PluginScreenProps, usePaseo, useRpc, useTranslation } from "@getpaseo/plugin/client";
+import { usePaseo, useRpc, useTranslation } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import {
   Modal,
@@ -14,7 +14,7 @@ import {
 } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import {
   streamBringInRpc,
   streamPauseRpc,
@@ -40,11 +40,9 @@ type Patch = {
   memory?: string;
 };
 
-function makeStyles(theme: PluginTheme, compact: boolean) {
+function makeStyles(theme: PluginTheme) {
   return {
-    screen: { flex: 1, backgroundColor: theme.colors.surface0 },
-    body: { padding: compact ? 16 : 32, gap: 24, maxWidth: 760, width: "100%" as const, alignSelf: "center" as const },
-    title: { color: theme.colors.foreground, fontSize: compact ? 22 : 26, fontWeight: "600" as const },
+    body: { gap: 24, maxWidth: 760, width: "100%" as const, paddingTop: 8 },
     editor: {
       minHeight: 160,
       padding: 12,
@@ -126,7 +124,8 @@ function TextEditor(props: {
 const dollars = (usd: number | null) => (usd === null ? "—" : `$${usd.toFixed(2)}`);
 
 /** What each agent of the stream cost; an agent that reports no cost shows "—", never $0. */
-function UsageSection({ name, styles }: { name: string; styles: Styles }) {
+export function StreamUsage({ name, theme }: { name: string; theme: PluginTheme }) {
+  const styles = useMemo(() => makeStyles(theme), [theme]);
   const { t } = useTranslation(messages);
   const read = useRpc(streamUsageRpc);
   const usage = useQuery({ queryKey: ["streams", "usage", name], queryFn: () => read({ name }) });
@@ -156,11 +155,11 @@ function UsageSection({ name, styles }: { name: string; styles: Styles }) {
   );
 }
 
-export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProps) {
-  const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
+/** A stream's name, goal, thread model, instructions, memory, repositories and advanced actions. */
+export function StreamSettings({ name, theme }: { name: string; theme: PluginTheme }) {
+  const styles = useMemo(() => makeStyles(theme), [theme]);
   const { t } = useTranslation(messages);
   const placeholderTextColor = theme.colors.foregroundMuted;
-  const name = params.name ?? "";
   const read = useRpc(streamReadRpc);
   const update = useRpc(streamUpdateRpc);
   const paseo = usePaseo();
@@ -169,7 +168,6 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
   const stream = useQuery({
     queryKey: ["streams", "settings", name],
     queryFn: () => read({ name }),
-    enabled: Boolean(name),
   });
   const models = useQuery({
     queryKey: ["streams", "claude-models"],
@@ -210,10 +208,8 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
     onError: (error) => toast.error(error.message),
   });
 
-  if (!name)
-    return <Text style={[styles.hint, { padding: 24 }]}>{t("settings.noStream")}</Text>;
-  if (stream.error) return <Text style={[styles.error, { padding: 24 }]}>{stream.error.message}</Text>;
-  if (!stream.data) return <Text style={[styles.hint, { padding: 24 }]}>{t("loading")}</Text>;
+  if (stream.error) return <Text style={styles.error}>{stream.error.message}</Text>;
+  if (!stream.data) return <Text style={styles.hint}>{t("loading")}</Text>;
   const { record, folder, instructions, memory } = stream.data;
   const modelOptions = [
     { label: t("settings.coordinatorChoose"), value: "" },
@@ -234,8 +230,7 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
-      <Text style={styles.title}>{t("settings.title", { name: streamTitle(record) })}</Text>
+    <View style={styles.body}>
 
       <SettingsSection title={t("settings.general")}>
         <SettingsCard>
@@ -357,8 +352,6 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
         />
       </SettingsSection>
 
-      <UsageSection name={name} styles={styles} />
-
       <SettingsSection title={t("settings.advanced")}>
         <SettingsCard>
           <SettingsAction
@@ -413,6 +406,6 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
           />
         </Modal.Content>
       </Modal>
-    </ScrollView>
+    </View>
   );
 }

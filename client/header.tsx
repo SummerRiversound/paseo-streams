@@ -116,7 +116,7 @@ function menuButton(
           icon: "Settings",
           behavior: {
             kind: "action",
-            onPress: () => client.openScreen({ screenId: "settings", params: { name: stream.name } }),
+            onPress: () => client.openScreen({ screenId: "streams", params: selectParams(stream.name, { tab: "settings" }) }),
           },
         },
         {
@@ -216,7 +216,7 @@ export function makeHeaderButtons(client: PluginClientContext) {
             icon: "Settings",
             behavior: {
               kind: "action",
-              onPress: () => client.openScreen({ screenId: "settings", params: { name: stream.name } }),
+              onPress: () => client.openScreen({ screenId: "streams", params: selectParams(stream.name, { tab: "settings" }) }),
             },
           },
         }),
