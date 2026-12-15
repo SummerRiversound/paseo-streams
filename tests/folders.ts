@@ -40,6 +40,7 @@ test("a created stream is listed and read back with its goal, repositories and i
     memoryPath: join(base, "storefront", "MEMORY.md"),
     folder: join(base, "storefront"),
     threadModel: null,
+    threadThinking: null,
   });
 });
 
@@ -166,4 +167,13 @@ test("folder suggestions list matching directories, hidden ones only when asked"
   assert.deepEqual(suggestFolders(`${base}/`).map((path) => path.slice(base.length + 1)), ["dhub2-manager", "dhub2-portal"]);
   assert.deepEqual(suggestFolders(join(base, ".c")), [join(base, ".cache")]);
   assert.deepEqual(suggestFolders(join(base, "missing", "x")), []);
+});
+
+test("a stream saves and clears the effort new threads start with", () => {
+  const base = root();
+  createStreamFolder(base, { name: "s", goal: "", repos: [] });
+  updateStream(base, "s", { threadThinking: "high" });
+  assert.equal(readStream(base, "s")?.threadThinking, "high");
+  updateStream(base, "s", { threadThinking: null });
+  assert.equal(readStream(base, "s")?.threadThinking, null);
 });

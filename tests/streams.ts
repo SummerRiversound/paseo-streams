@@ -10,6 +10,7 @@ import {
   streamLabelsOf,
   untaggedThreadNote,
   WAITING_TOOL,
+  threadEffortOptions,
   type AgentLike,
   type StreamFiles,
 } from "../shared/streams";
@@ -60,6 +61,7 @@ const files = (over: Partial<StreamFiles> = {}): StreamFiles => ({
   memoryPath: MEMORY_PATH,
   folder: "/streams/storefront",
   threadModel: null,
+  threadThinking: null,
   ...over,
 });
 const noInstructions = () => files();
@@ -227,4 +229,23 @@ test("threads are told to call the waiting tool when they end a turn on a questi
   assert.equal(thread.some((block) => block.includes(WAITING_TOOL)), true);
   const coord = streamOpen(openRequest(coordinator.labels), noInstructions)?.appendSystemPrompt ?? [];
   assert.equal(coord.some((block) => block.includes(WAITING_TOOL)), false);
+});
+
+test("the coordinator creates threads with the stream's thread effort when one is set", () => {
+  const added = streamOpen(openRequest(coordinator.labels), () => files({ threadThinking: "high" }))?.appendSystemPrompt?.[0] ?? "";
+  assert.match(added, /thinkingOptionId "high"/);
+  const without = streamOpen(openRequest(coordinator.labels), noInstructions)?.appendSystemPrompt?.[0] ?? "";
+  assert.doesNotMatch(without, /thinkingOptionId/);
+});
+
+test("thread efforts come from the thread model, or from the default model when none is set", () => {
+  const models = [
+    { id: "claude-opus-5-5", isDefault: true, thinkingOptions: [{ id: "medium", label: "Medium" }, { id: "high", label: "High" }] },
+    { id: "claude-haiku-5-5", thinkingOptions: [{ id: "off", label: "Off" }] },
+    { id: "claude-haiku-4-5" },
+  ];
+  assert.deepEqual(threadEffortOptions(models, null).map((option) => option.id), ["medium", "high"]);
+  assert.deepEqual(threadEffortOptions(models, "claude/claude-haiku-5-5").map((option) => option.id), ["off"]);
+  assert.deepEqual(threadEffortOptions(models, "claude/claude-haiku-4-5"), []);
+  assert.deepEqual(threadEffortOptions(models, "claude/missing"), []);
 });

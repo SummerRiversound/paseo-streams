@@ -13,12 +13,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { streamReadRpc, streamUpdateRpc } from "../shared/rpc";
-import { INSTRUCTIONS_LIMIT, streamTitle } from "../shared/streams";
+import { INSTRUCTIONS_LIMIT, streamTitle, threadEffortOptions } from "../shared/streams";
 import { Press } from "./motion";
 import { messages } from "./i18n";
 
 type Styles = ReturnType<typeof makeStyles>;
-type Patch = { goal?: string; repos?: string[]; threadModel?: string | null; instructions?: string; memory?: string };
+type Patch = {
+  goal?: string;
+  repos?: string[];
+  threadModel?: string | null;
+  threadThinking?: string | null;
+  instructions?: string;
+  memory?: string;
+};
 
 function makeStyles(theme: PluginTheme, compact: boolean) {
   return {
@@ -140,6 +147,17 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
       .filter((model) => !model.legacy)
       .map((model) => ({ label: model.label, value: `claude/${model.id}` })),
   ];
+  const efforts = (threadModel: string | null) => threadEffortOptions(models.data ?? [], threadModel);
+  const effortOptions = [
+    { label: t("settings.coordinatorChoose"), value: "" },
+    ...efforts(record.threadModel ?? null).map((option) => ({ label: option.label, value: option.id })),
+  ];
+  // A saved effort the newly chosen model does not offer would name an option create_agent rejects.
+  const chooseModel = (value: string) => {
+    const threadModel = value || null;
+    const keepsEffort = !record.threadThinking || efforts(threadModel).some((option) => option.id === record.threadThinking);
+    save.mutate(keepsEffort ? { threadModel } : { threadModel, threadThinking: null });
+  };
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
@@ -171,7 +189,14 @@ export function StreamSettingsScreen({ theme, layout, params }: PluginScreenProp
             hint={t("settings.threadsHint")}
             value={record.threadModel ?? ""}
             options={modelOptions}
-            onValueChange={(value) => save.mutate({ threadModel: value || null })}
+            onValueChange={chooseModel}
+          />
+          <SettingsSelect
+            label={t("settings.threadEffort")}
+            hint={t("settings.threadEffortHint")}
+            value={record.threadThinking ?? ""}
+            options={effortOptions}
+            onValueChange={(value) => save.mutate({ threadThinking: value || null })}
           />
           <SettingsRow label={t("settings.coordinator")} hint={t("settings.coordinatorHint")} />
         </SettingsCard>

@@ -24,6 +24,7 @@ export function coordinatorInstructions(
   goal: string,
   repos: readonly string[],
   threadModel: string | null = null,
+  threadThinking: string | null = null,
 ): string {
   const lines = [
     `You are the coordinator of the stream "${stream}". The user sends you a stream of related work in this one conversation.`,
@@ -31,6 +32,7 @@ export function coordinatorInstructions(
   ];
   if (goal) lines.push(`The stream's goal: ${goal}`);
   if (threadModel) lines.push(`- Create threads with the provider "${threadModel}" unless the user asks for another model.`);
+  if (threadThinking) lines.push(`- Create threads with settings.thinkingOptionId "${threadThinking}" (their effort) unless the user asks for another.`);
   lines.push(
     "- Answer quick questions yourself, here.",
     "- Hand each piece of real work to a thread: create a new agent with the Paseo create_agent tool, one agent per task, and say which thread got it.",
@@ -63,6 +65,20 @@ export interface StreamFiles {
   memoryPath: string;
   folder: string;
   threadModel: string | null;
+  threadThinking: string | null;
+}
+
+export interface ModelLike {
+  id: string;
+  isDefault?: boolean;
+  thinkingOptions?: readonly { id: string; label: string }[];
+}
+
+/** The efforts the stream's thread model offers; with no thread model set, those of the default model. */
+export function threadEffortOptions(models: readonly ModelLike[], threadModel: string | null): { id: string; label: string }[] {
+  const id = threadModel?.replace(/^claude\//, "");
+  const model = id ? models.find((candidate) => candidate.id === id) : models.find((candidate) => candidate.isDefault);
+  return [...(model?.thinkingOptions ?? [])];
 }
 
 /** The plugin tool a thread calls when it ends a turn on a question only the user can answer. */
@@ -168,7 +184,7 @@ export function streamOpen<R extends { labels: Readonly<Record<string, string>>;
   if (stream === undefined || !isStreamName(stream)) return undefined;
   const files = readStream(stream);
   const added: string[] = [];
-  if (isCoordinator(request.labels)) added.push(coordinatorInstructions(stream, files?.goal ?? "", files?.repos ?? [], files?.threadModel ?? null));
+  if (isCoordinator(request.labels)) added.push(coordinatorInstructions(stream, files?.goal ?? "", files?.repos ?? [], files?.threadModel ?? null, files?.threadThinking ?? null));
   const instructions = files?.instructions?.trim().slice(0, INSTRUCTIONS_LIMIT);
   if (instructions) added.push(`Stream instructions:\n${instructions}`);
   if (files) added.push(memoryBlock(files), filesBlock(files));
