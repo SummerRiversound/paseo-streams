@@ -10,11 +10,14 @@ import {
   archiveStream,
   bringIn,
   createStream,
+  deleteStream,
+  listArchivedStreams,
   listStreamRecords,
   pauseStream,
   restartStream,
   resumeStream,
   streamUsage,
+  unarchiveStream,
   updateStreamSettings,
 } from "./server/streams";
 import { streamThreads } from "./server/threads";
@@ -23,14 +26,17 @@ import {
   streamArchiveRpc,
   streamBringInRpc,
   streamCreateRpc,
+  streamDeleteRpc,
   streamFilesRpc,
   streamPauseRpc,
   streamReadRpc,
   streamRestartRpc,
   streamResumeRpc,
+  streamUnarchiveRpc,
   streamUsageRpc,
   streamUpdateRpc,
   streamThreadsRpc,
+  streamsArchivedRpc,
   streamsListRpc,
   threadStateRpc,
 } from "./shared/rpc";
@@ -65,6 +71,9 @@ export default function contribute(server: PluginServerContext) {
   server.handle(streamResumeRpc, resumeStream);
   server.handle(streamUsageRpc, streamUsage);
   server.handle(streamBringInRpc, bringIn);
+  server.handle(streamsArchivedRpc, listArchivedStreams);
+  server.handle(streamUnarchiveRpc, unarchiveStream);
+  server.handle(streamDeleteRpc, deleteStream);
   const offUntagged = addUntaggedThreadCheck(server);
   const offPause = addPauseGuard(server);
   const offWaiting = addWaitingClear(server);

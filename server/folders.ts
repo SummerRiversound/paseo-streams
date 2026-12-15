@@ -2,11 +2,13 @@
 import {
   closeSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
   readSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -15,7 +17,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
-import { type StreamFile, type StreamRecord, streamRecord } from "../shared/rpc";
+import { type ArchivedStream, type StreamFile, type StreamRecord, streamRecord } from "../shared/rpc";
 import { ARTIFACTS_DIR, CONTEXT_DIR, INSTRUCTIONS_LIMIT, type StreamFiles, isStreamName } from "../shared/streams";
 
 // shortcut: every stream lives in ~/Streams/<name>; add a root setting when someone needs another place.
@@ -193,6 +195,73 @@ export function archiveStreamFolder(root: string, name: string, now = new Date()
   mkdirSync(join(root, ".archived"), { recursive: true });
   renameSync(join(root, name), target);
   return target;
+}
+
+/** The record of an archived folder named "<name>-<stamp>" as archiveStreamFolder names it; null for anything else. */
+function readArchived(root: string, folder: string): ArchivedStream | null {
+  const record = readText(join(root, ".archived", folder, "stream.json"));
+  if (record === null) return null;
+  try {
+    const parsed = streamRecord.safeParse(JSON.parse(record));
+    if (!parsed.success || !isStreamName(parsed.data.name)) return null;
+    const stamp = folder.slice(parsed.data.name.length).match(/^-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
+    if (!folder.startsWith(parsed.data.name) || !stamp) return null;
+    const [, y, mo, d, h, mi, s] = stamp;
+    const { name, title, goal } = parsed.data;
+    return { folder, name, ...(title ? { title } : {}), goal, archivedAt: new Date(`${y}-${mo}-${d}T${h}:${mi}:${s}Z`).toISOString() };
+  } catch {
+    return null;
+  }
+}
+
+/** Archived streams, newest first; folders without a readable stream.json are skipped. */
+export function listArchived(root: string): ArchivedStream[] {
+  let folders: string[];
+  try {
+    folders = readdirSync(join(root, ".archived"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  return folders
+    .map((folder) => readArchived(root, folder))
+    .filter((stream): stream is ArchivedStream => stream !== null)
+    .sort((a, b) => b.archivedAt.localeCompare(a.archivedAt));
+}
+
+/**
+ * The path of a real directory directly under <root>/.archived, resolved through any link, so nothing
+ * that moves or removes it can reach outside the streams root.
+ */
+function archivedPath(root: string, folder: string): string {
+  const refuse = () => new Error(`"${folder}" is not an archived stream.`);
+  if (!folder || folder === "." || folder === ".." || folder.includes("/") || folder.includes("\\")) throw refuse();
+  const path = join(root, ".archived", folder);
+  try {
+    if (!lstatSync(path).isDirectory() || realpathSync(path) !== join(realpathSync(root), ".archived", folder)) throw refuse();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw refuse();
+    throw error;
+  }
+  return path;
+}
+
+/** Moves an archived folder back to ~/Streams/<name>; refuses when that name is taken. */
+export function unarchiveFolder(root: string, folder: string): StreamRecord {
+  const path = archivedPath(root, folder);
+  const archived = readArchived(root, folder);
+  if (!archived) throw new Error(`"${folder}" is not an archived stream.`);
+  const target = join(root, archived.name);
+  if (existsSync(target)) throw new Error(`A stream named "${archived.name}" already exists; archive or rename it first.`);
+  renameSync(path, target);
+  const record = readRecord(root, archived.name);
+  if (!record) throw new Error(`Stream "${archived.name}" has no readable stream.json.`);
+  return record;
+}
+
+/** Removes an archived folder for good. Links in context/ are removed as links; their targets stay. */
+export function deleteArchivedFolder(root: string, folder: string): void {
+  rmSync(archivedPath(root, folder), { recursive: true });
 }
 
 const PREVIEW_CHARS = 400;
