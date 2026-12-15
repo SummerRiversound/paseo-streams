@@ -30,3 +30,10 @@ test("visible agents and agents outside a stream get Paseo's own notifications, 
   assert.equal(streamNotification({ ...thread, labels: {} }, { kind: "permission", text: "x" }), null);
   assert.equal(streamNotification(coordinator, { kind: "turn", outcome: "canceled", text: "" }), null);
 });
+
+test("a thread that waits on the user's answer notifies with its question", () => {
+  assert.deepEqual(streamNotification(thread, { kind: "waiting", text: "Target develop or main?" }), {
+    title: "storefront",
+    body: "Fix flaky cart test: Target develop or main?",
+  });
+});

@@ -2,7 +2,7 @@ import { type AgentRef, useAgents, useRpc } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useQuery } from "@tanstack/react-query";
 import { threadStateRpc } from "../shared/rpc";
-import { GROUPS, type Group, type PullRequestLike, groupOf, resolutionOf } from "../shared/status";
+import { GROUPS, type Group, type PullRequestLike, groupOf, resolutionOf, waitingQuestionOf } from "../shared/status";
 import { type AgentLike, ROLE_LABEL, STREAM_LABEL, isThreadOf } from "../shared/streams";
 
 export interface DaemonState {
@@ -43,7 +43,11 @@ export function useStreamThreads(coordinator: AgentLike | null, search = "") {
     orderBy: ["lastActivityAt", "desc"],
     groupBy: (agent) =>
       groupOf(
-        state.awaitingPermission[agent.id] ? { ...agent, attentionReason: "permission" } : agent,
+        {
+          ...agent,
+          attentionReason: state.awaitingPermission[agent.id] ? "permission" : agent.attentionReason,
+          waitingQuestion: waitingQuestionOf(agent.metadata),
+        },
         state.pullRequests[agent.workspaceId] ?? null,
         Date.now(),
         resolutionOf(agent.metadata),
@@ -56,11 +60,15 @@ export function useStreamThreads(coordinator: AgentLike | null, search = "") {
   return { ordered, total, pullRequests: state.pullRequests };
 }
 
-/** Threads of every stream that wait on the user: a pending permission or an error. */
+/** Threads of every stream that wait on the user: a question it ended on, a pending permission or an error. */
 export function useWaitingCount(): number {
   const threads = useAgents({
     where: (agent) => Boolean(agent.labels[STREAM_LABEL]) && agent.labels[ROLE_LABEL] !== "coordinator",
-    groupBy: (agent) => (agent.status === "error" || agent.attentionReason === "error" ? "failed" : "other"),
+    groupBy: (agent) =>
+      agent.status === "error" || agent.attentionReason === "error" ||
+      (agent.status !== "running" && agent.status !== "initializing" && waitingQuestionOf(agent.metadata))
+        ? "failed"
+        : "other",
   });
   const failed = threads.find((group) => group.key === "failed")?.items.length ?? 0;
   const others = threads.find((group) => group.key === "other")?.items.map((item) => item.id) ?? [];

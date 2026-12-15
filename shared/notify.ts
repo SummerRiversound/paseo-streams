@@ -8,7 +8,8 @@ export interface NotifyAgent {
 
 export type NotifyEvent =
   | { kind: "turn"; outcome: "completed" | "failed" | "canceled"; text: string }
-  | { kind: "permission"; text: string };
+  | { kind: "permission"; text: string }
+  | { kind: "waiting"; text: string };
 
 /**
  * Claude Projects notifies when the coordinator posts, a thread fails, or a thread needs the user.
@@ -21,6 +22,7 @@ export function streamNotification(agent: NotifyAgent, event: NotifyEvent): { ti
   if (!stream || !agent.background) return null;
   const coordinator = isCoordinator(agent.labels);
   const name = agent.title ?? stream;
+  if (event.kind === "waiting") return { title: stream, body: `${name}: ${event.text}` };
   if (event.kind === "permission") return coordinator ? { title: stream, body: event.text } : { title: stream, body: `${name}: ${event.text}` };
   if (event.outcome === "canceled") return null;
   if (coordinator) return event.text ? { title: stream, body: event.text } : null;
