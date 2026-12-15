@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type {
   StreamRecord,
   streamArchiveRpc,
+  streamBringInRpc,
   streamCreateRpc,
   streamPauseRpc,
   streamRestartRpc,
@@ -17,6 +18,7 @@ import {
   PAUSE_MESSAGE,
   ROLE_LABEL,
   STREAM_LABEL,
+  bringInNote,
   coordinatorStopped,
   isCoordinator,
   resumeNote,
@@ -201,6 +203,24 @@ export async function streamUsage({ name }: RpcInput<typeof streamUsageRpc>, { p
     totalUsd: known.length > 0 ? known.reduce((sum, cost) => sum + cost, 0) : null,
     unknown: rows.length - known.length,
   };
+}
+
+/** Like Claude Projects' "Continue in project": the coordinator reads the session and carries its work on; the session itself is left as it is. */
+export async function bringIn({ name, agentId }: RpcInput<typeof streamBringInRpc>, { paseo }: PluginHandlerContext, root = STREAMS_ROOT) {
+  const record = findStream(root, name);
+  const coordinator = record.coordinatorId ? ((await paseo.agents.ref(record.coordinatorId).refresh())?.agent ?? null) : null;
+  if (!record.coordinatorId || coordinatorStopped(record, coordinator)) {
+    throw new Error(`Stream "${name}" has no coordinator running; restart it first.`);
+  }
+  const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
+  if (!agent) throw new Error(`Session ${agentId} does not exist.`);
+  if (agent.archivedAt) throw new Error(`Session "${agent.title ?? agentId}" is archived.`);
+  if (isOfStream(record)(agent) || agent.labels[PARENT_LABEL] === record.coordinatorId) {
+    throw new Error(`Session "${agent.title ?? agentId}" is already part of this stream.`);
+  }
+  const note = bringInNote({ ...agent, workspaceId: agent.workspaceId ?? null });
+  await paseo.agents.ref(record.coordinatorId).send(note, { activeTurnBehavior: "queue" });
+  return { ok: true as const };
 }
 
 /**

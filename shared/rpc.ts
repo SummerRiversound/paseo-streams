@@ -177,3 +177,11 @@ export const streamUsageRpc = defineRpc({
     unknown: z.number(),
   }),
 });
+
+/** Hands an existing Paseo session to the stream's coordinator, which reads it and picks up the work. */
+export const streamBringInRpc = defineRpc({
+  // RPC names are lower case only.
+  name: "streams.bring-in",
+  input: z.object({ name: z.string(), agentId: z.string().min(1) }),
+  output: z.object({ ok: z.literal(true) }),
+});

@@ -236,3 +236,12 @@ export function pausedStreamOf<R extends { name: string; coordinatorId?: string;
   );
   return record?.pausedAt ? record : null;
 }
+
+/** What the coordinator hears when the user brings an existing session into the stream. */
+export function bringInNote(agent: { id: string; title: string | null; cwd: string; workspaceId: string | null }): string {
+  return [
+    `Streams: the user brought in the session "${agent.title ?? "untitled"}" (agent ${agent.id}, cwd ${agent.cwd}, workspace ${agent.workspaceId ?? "none"}).`,
+    "Read its conversation with the Paseo read_agent_conversation tool, then pick up where it left off: start a thread for the remaining work or tell the user what is left.",
+    "Leave the original session as it is.",
+  ].join(" ");
+}

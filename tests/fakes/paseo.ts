@@ -5,6 +5,7 @@ export interface FakeAgent {
   id: string;
   workspaceId: string;
   title?: string | null;
+  cwd?: string;
   labels: Record<string, string>;
   archivedAt?: string | null;
   status?: "initializing" | "idle" | "running" | "error" | "closed";

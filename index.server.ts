@@ -8,6 +8,7 @@ import { addWaitingClear, waitingTool } from "./server/waiting";
 import { threadState } from "./server/state";
 import {
   archiveStream,
+  bringIn,
   createStream,
   listStreamRecords,
   pauseStream,
@@ -20,6 +21,7 @@ import { streamThreads } from "./server/threads";
 import {
   foldersSuggestRpc,
   streamArchiveRpc,
+  streamBringInRpc,
   streamCreateRpc,
   streamFilesRpc,
   streamPauseRpc,
@@ -62,6 +64,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(streamPauseRpc, pauseStream);
   server.handle(streamResumeRpc, resumeStream);
   server.handle(streamUsageRpc, streamUsage);
+  server.handle(streamBringInRpc, bringIn);
   const offUntagged = addUntaggedThreadCheck(server);
   const offPause = addPauseGuard(server);
   const offWaiting = addWaitingClear(server);
