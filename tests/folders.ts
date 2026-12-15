@@ -178,3 +178,12 @@ test("a stream saves and clears the effort new threads start with", () => {
   updateStream(base, "s", { threadThinking: null });
   assert.equal(readStream(base, "s")?.threadThinking, null);
 });
+
+test("instructions written in the New stream dialog become the stream's INSTRUCTIONS.md, not part of stream.json", () => {
+  const base = root();
+  const record = createStreamFolder(base, { name: "storefront", goal: "", repos: [], instructions: "Measure before fixing." });
+  assert.equal(readStream(base, "storefront")?.instructions, "Measure before fixing.");
+  assert.equal("instructions" in record, false);
+  createStreamFolder(base, { name: "blank", goal: "", repos: [], instructions: "  " });
+  assert.equal(existsSync(join(base, "blank", "INSTRUCTIONS.md")), false);
+});

@@ -52,6 +52,8 @@ export const streamCreateRpc = defineRpc({
     goal: z.string().max(500),
     repos: z.array(z.string().min(1)).max(20),
     context: z.array(z.string().min(1)).max(20).optional(),
+    /** Written to INSTRUCTIONS.md; the same 16,000-character cap as the Settings tab. */
+    instructions: z.string().max(16_000).optional(),
   }),
   output: streamRecord,
 });

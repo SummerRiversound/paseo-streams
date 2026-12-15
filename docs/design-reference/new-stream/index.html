@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>새 스트림: 한 줄로 만들기 시안</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  .flow { display:grid; grid-template-columns: repeat(3, 1fr); gap:20px; align-items:start; }
+  .step .cap { color:var(--muted); font-size:12px; margin:0 0 8px; }
+  .modal2 { background:var(--s1); border:1px solid var(--s3); border-radius:12px; overflow:hidden; }
+  .mh { display:flex; justify-content:space-between; align-items:center; padding:14px 20px; border-bottom:1px solid var(--border); font-size:14px; }
+  .mb { padding:18px 20px; display:flex; flex-direction:column; gap:12px; }
+  .mf { display:flex; justify-content:space-between; align-items:center; padding:14px 20px; border-top:1px solid var(--border); }
+  .mf .hint { color:var(--muted); font-size:12px; }
+  .mf .btns { display:flex; gap:8px; flex:none; }
+  .mf .btn { white-space:nowrap; }
+  .ta { border:1px solid var(--s3); border-radius:8px; padding:12px 14px; min-height:120px; font-size:14px; line-height:1.55; background:var(--s0); }
+  .ta.focus { border-color:var(--accent); }
+  .ta .ph { color:var(--muted); }
+  .lbl { color:var(--muted); font-size:12px; margin-bottom:4px; }
+  .field { border:1px solid var(--border); border-radius:8px; padding:8px 12px; font-size:14px; background:var(--s0); }
+  .field.big { font-size:17px; font-weight:600; border-color:transparent; background:transparent; padding:0; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip2 { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--s3); border-radius:8px; padding:5px 10px; font-size:13px; background:var(--s2); }
+  .chip2 .why { color:var(--muted); font-size:12px; }
+  .chip2.add { background:transparent; border-style:dashed; color:var(--muted); }
+  .why-line { color:var(--muted); font-size:12px; }
+  .ai { display:inline-flex; align-items:center; gap:6px; color:var(--accentB); font-size:12px; }
+  .spin { width:12px; height:12px; border-radius:50%; border:2px solid var(--accentB); border-right-color:transparent; display:inline-block; }
+  .shimmer { color:var(--muted); }
+  .instr { border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:13px; line-height:1.55; background:var(--s0); }
+  .instr li { margin:2px 0; }
+  .collapsed { display:flex; justify-content:space-between; align-items:center; border:1px solid var(--border); border-radius:8px; padding:8px 12px; font-size:13px; }
+  .collapsed .why-line { margin-left:8px; }
+  .prompt-mini { border-left:2px solid var(--s3); padding:2px 0 2px 10px; color:var(--muted); font-size:13px; }
+  .doc { border:1px solid var(--s3); border-radius:8px; padding:12px 14px; font-size:13px; line-height:1.7; background:var(--s0); }
+  .doc .h { color:var(--fg); font-weight:600; }
+  .doc .k { color:var(--accentB); }
+  .warnline { border:1px solid rgba(217,164,65,.5); border-radius:8px; padding:8px 12px; font-size:13px; }
+  .warnline b { color:var(--warn); font-weight:600; }
+  .note { color:var(--muted); font-size:13px; margin:6px 0 10px; }
+  .refrow { display:flex; gap:24px; align-items:flex-start; flex-wrap:wrap; }
+  .refrow img { border:1px solid var(--border); border-radius:8px; display:block; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>새 스트림: 한 줄로 만들기 시안</h1>
+  <p class="lead">하고 싶은 일을 한 번 적으면 AI가 이름, 목표, 저장소, 지침 초안을 채우고, 그 초안을 고친 뒤 만드는 흐름이에요. 세 시안 모두 지금과 같은 Paseo 모달 안에서 움직이고, 왼쪽부터 '처음 → 초안을 쓰는 중 → 초안 고치기' 순서로 그렸어요.</p>
+
+  <h2>지금 창</h2>
+  <div class="refrow">
+    <img src="../../../assets/new-stream.png" width="360">
+    <p class="note" style="max-width:520px">이름, 폴더, 목표를 위에서부터 입력하고 저장소와 참고 자료를 하나씩 붙이는 모양이에요. 지침은 이 창에서 쓸 수 없고, 만든 뒤 설정 탭에서 따로 써야 해요.</p>
+  </div>
+
+  <h2>정한 것</h2>
+  <ol class="decisions">
+    <li>처음 화면에는 입력칸 하나와 '초안 만들기' 버튼만 있어요. 저장소를 미리 고르고 싶은 사람을 위해 저장소 추가 칸은 접어서 남겨요.</li>
+    <li>초안을 기다리는 동안 빈 화면을 보이지 않아요. 첫 문장으로 이름을, 글에 나온 프로젝트 이름으로 저장소를 먼저 채워 두고, AI 초안이 오면 바꿔요.</li>
+    <li>초안 항목은 지금 창과 같은 순서(이름, 폴더, 목표, 저장소와 참고 자료)에 지침을 더해요.</li>
+    <li>AI가 고른 저장소에는 왜 골랐는지 한 줄을 붙여서, 틀린 것을 바로 뺄 수 있게 해요.</li>
+    <li>색을 채운 버튼은 단계마다 하나예요(처음은 '초안 만들기', 마지막은 '스트림 만들기'). 초안이 마음에 안 들면 '다시 만들기'로 새로 받아요.</li>
+    <li>초안이 실패하면 규칙으로 채운 값을 그대로 두고 그 사실을 한 줄로 알려서, 그대로 만들 수 있게 해요.</li>
+  </ol>
+
+  <!-- V1 -->
+  <h2>1. 두 단계 창</h2>
+  <p class="note">첫 화면은 입력칸만, 초안이 오면 같은 창이 고치기 화면으로 바뀌어요. 지금 창의 항목 모양을 그대로 써서 익숙해요. 원래 쓴 글은 맨 위에 작게 남겨요.</p>
+  <div class="flow variant">
+    <div class="step"><div class="cap">① 처음</div><div class="modal2">
+      <div class="mh"><span>새 스트림</span><span>✕</span></div>
+      <div class="mb">
+        <div class="ta focus">결제 단계가 느리다는 얘기가 많아. storefront-api랑 storefront-web 둘 다 보면서 원인 찾고, 작은 수정부터 PR로 올려줘. 측정 결과는 문서로 남기고.</div>
+        <div class="collapsed"><span style="color:var(--muted)">＋ 저장소나 폴더 직접 고르기</span><span style="color:var(--muted)">›</span></div>
+      </div>
+      <div class="mf"><span class="hint">⌘↩ 초안 만들기</span><span class="btns"><span class="btn">취소</span><span class="btn primary">초안 만들기</span></span></div>
+    </div></div>
+    <div class="step"><div class="cap">② 초안을 쓰는 중 (규칙으로 먼저 채움)</div><div class="modal2">
+      <div class="mh"><span>새 스트림</span><span>✕</span></div>
+      <div class="mb">
+        <div class="ai"><span class="spin"></span>AI가 초안을 쓰고 있어요. 먼저 글에서 찾은 값을 채워 뒀어요.</div>
+        <div class="field big shimmer">결제 단계가 느리다는 얘기가 많아</div>
+        <div class="lbl">저장소</div>
+        <div class="chips"><span class="chip2">⎇ storefront-api</span><span class="chip2">⎇ storefront-web</span></div>
+        <div class="lbl">지침</div>
+        <div class="instr shimmer">초안을 기다리는 중…</div>
+      </div>
+      <div class="mf"><span class="hint"></span><span class="btns"><span class="btn">그대로 만들기</span><span class="btn primary" style="opacity:.5">스트림 만들기</span></span></div>
+    </div></div>
+    <div class="step"><div class="cap">③ 초안 고치기</div><div class="modal2">
+      <div class="mh"><span>새 스트림</span><span>✕</span></div>
+      <div class="mb">
+        <div class="prompt-mini">결제 단계가 느리다는 얘기가 많아. storefront-api랑 storefront-web 둘 다 보면서… <span class="link">고치기</span></div>
+        <div class="field big">Checkout speed</div>
+        <div class="why-line">폴더 ~/Streams/Checkout-speed <span class="link">바꾸기</span></div>
+        <div class="field">결제 단계 지연 원인을 찾고 작은 수정부터 줄이기</div>
+        <div class="lbl">저장소</div>
+        <div class="chips"><span class="chip2">⎇ storefront-api <span class="why">글에 나옴</span> ✕</span><span class="chip2">⎇ storefront-web <span class="why">글에 나옴</span> ✕</span><span class="chip2">⎇ payments-gateway <span class="why">결제 호출 코드</span> ✕</span><span class="chip2 add">＋ 저장소</span></div>
+        <div class="lbl">지침</div>
+        <div class="instr"><ul style="margin:0;padding-left:18px"><li>원인을 고치기 전에 단계별 시간을 먼저 측정합니다.</li><li>저장소마다 작은 수정 하나씩 PR로 올립니다.</li><li>측정 결과는 산출물 폴더에 문서로 남깁니다.</li></ul></div>
+      </div>
+      <div class="mf"><span class="hint"><span class="link">↻ 다시 만들기</span></span><span class="btns"><span class="btn">취소</span><span class="btn primary">스트림 만들기</span></span></div>
+    </div></div>
+  </div>
+
+  <!-- V2 -->
+  <h2>2. 한 화면에서 아래로 펼쳐지기</h2>
+  <p class="note">입력칸은 계속 위에 있고, 초안 항목이 그 아래에 하나씩 채워져요. 글을 고치고 '다시 만들기'를 누르면 아래만 바뀌어요. 단계 전환이 없지만 창이 길어져요.</p>
+  <div class="flow variant">
+    <div class="step"><div class="cap">① 처음</div><div class="modal2">
+      <div class="mh"><span>새 스트림</span><span>✕</span></div>
+      <div class="mb">
+        <div class="ta focus"><span class="ph">무엇을 하려는 스트림인가요? 다룰 저장소나 목표를 편하게 적어 주세요.</span></div>
+      </div>
+      <div class="mf"><span class="hint">⌘↩ 초안 만들기</span><span class="btns"><span class="btn">취소</span><span class="btn primary">초안 만들기</span></span></div>
+    </div></div>
+    <div class="step"><div class="cap">② 초안을 쓰는 중</div><div class="modal2">
+      <div class="mh"><span>새 스트림</span><span>✕</span></div>
+      <div class="mb">
+        <div class="ta" style="min-height:70px">결제 단계가 느리다는 얘기가 많아. storefront-api랑 storefront-web 둘 다 보면서 원인 찾고…</div>
+        <div class="ai"><span class="spin"></span>초안을 채우는 중</div>
+        <div class="row" style="padding:4px 0"><div class="main"><div class="sub">이름</div><div class="title">Checkout speed</div></div><span class="badge" style="color:var(--accentB)">✓</span></div>
+        <div class="row" style="padding:4px 0"><div class="main"><div class="sub">저장소</div><div class="title">storefront-api, storefront-web</div></div><span class="badge" style="color:var(--accentB)">✓</span></div>
+        <div class="row" style="padding:4px 0"><div class="main"><div class="sub">목표</div><div class="title shimmer">쓰는 중…</div></div></div>
+        <div class="row" style="padding:4px 0"><div class="main"><div class="sub">지침</div><div class="title shimmer">대기</div></div></div>
+      </div>
+      <div class="mf"><span class="hint"></span><span class="btns"><span class="btn">취소</span><span class="btn primary" style="opacity:.5">스트림 만들기</span></span></div>
+    </div></div>
+    <div class="step"><div class="cap">③ 초안 고치기</div><div class="modal2">
+      <div class="mh"><span>새 스트림</span><span>✕</span></div>
+      <div class="mb">
+        <div class="ta" style="min-height:70px">결제 단계가 느리다는 얘기가 많아. storefront-api랑 storefront-web 둘 다 보면서 원인 찾고…</div>
+        <div style="display:flex;justify-content:flex-end"><span class="link" style="font-size:13px">↻ 글을 고쳤으면 다시 만들기</span></div>
+        <div class="lbl">이름</div><div class="field">Checkout speed</div>
+        <div class="lbl">목표</div><div class="field">결제 단계 지연 원인을 찾고 작은 수정부터 줄이기</div>
+        <div class="lbl">저장소</div>
+        <div class="chips"><span class="chip2">⎇ storefront-api ✕</span><span class="chip2">⎇ storefront-web ✕</span><span class="chip2">⎇ payments-gateway <span class="why">결제 호출 코드</span> ✕</span><span class="chip2 add">＋</span></div>
+        <div class="collapsed"><span>지침 <span class="why-line">3줄</span></span><span style="color:var(--muted)">펼치기 ›</span></div>
+      </div>
+      <div class="mf"><span class="hint">폴더 ~/Streams/Checkout-speed</span><span class="btns"><span class="btn">취소</span><span class="btn primary">스트림 만들기</span></span></div>
+    </div></div>
+  </div>
+
+  <!-- V3 -->
+  <h2>3. 초안을 글 한 편으로 고치기</h2>
+  <p class="note">초안을 칸으로 나누지 않고, 이름·목표·저장소·지침을 한 편의 글로 보여 줘요. 사용자는 그 글을 그대로 고쳐요. 입력칸이 하나뿐이라 가장 단순하지만, 저장소 이름을 잘못 적으면 만들 때 다시 물어봐야 해요.</p>
+  <div class="flow variant">
+    <div class="step"><div class="cap">① 처음</div><div class="modal2">
+      <div class="mh"><span>새 스트림</span><span>✕</span></div>
+      <div class="mb">
+        <div class="ta focus">결제 단계가 느리다는 얘기가 많아. storefront-api랑 storefront-web 둘 다 보면서 원인 찾고, 작은 수정부터 PR로 올려줘. 측정 결과는 문서로 남기고.</div>
+      </div>
+      <div class="mf"><span class="hint">⌘↩ 초안 만들기</span><span class="btns"><span class="btn">취소</span><span class="btn primary">초안 만들기</span></span></div>
+    </div></div>
+    <div class="step"><div class="cap">② 초안을 쓰는 중</div><div class="modal2">
+      <div class="mh"><span>새 스트림</span><span>✕</span></div>
+      <div class="mb">
+        <div class="doc"><span class="h"># Checkout speed</span><br><span class="k">목표:</span> 결제 단계 지연 원인을…<br><span class="shimmer">▍</span></div>
+        <div class="ai"><span class="spin"></span>초안을 쓰는 중</div>
+      </div>
+      <div class="mf"><span class="hint"></span><span class="btns"><span class="btn">취소</span><span class="btn primary" style="opacity:.5">스트림 만들기</span></span></div>
+    </div></div>
+    <div class="step"><div class="cap">③ 초안 고치기</div><div class="modal2">
+      <div class="mh"><span>새 스트림</span><span>✕</span></div>
+      <div class="mb">
+        <div class="doc"><span class="h"># Checkout speed</span><br><span class="k">목표:</span> 결제 단계 지연 원인을 찾고 작은 수정부터 줄이기<br><span class="k">저장소:</span> storefront-api, storefront-web, payments-gateway<br><br><span class="k">지침</span><br>- 원인을 고치기 전에 단계별 시간을 먼저 측정합니다.<br>- 저장소마다 작은 수정 하나씩 PR로 올립니다.<br>- 측정 결과는 산출물 폴더에 문서로 남깁니다.</div>
+        <div class="warnline"><b>확인:</b> payments-gateway는 글에 없던 저장소예요. 결제 호출 코드가 있어서 넣었어요.</div>
+      </div>
+      <div class="mf"><span class="hint"><span class="link">↻ 다시 만들기</span></span><span class="btns"><span class="btn">취소</span><span class="btn primary">스트림 만들기</span></span></div>
+    </div></div>
+  </div>
+
+  <h2>공통: 초안이 실패했을 때</h2>
+  <div class="flow"><div class="step"><div class="modal2">
+    <div class="mh"><span>새 스트림</span><span>✕</span></div>
+    <div class="mb">
+      <div class="warnline"><b>초안을 받지 못했어요.</b> 글에서 찾은 값으로 채워 뒀어요. 고쳐서 그대로 만들거나 다시 시도할 수 있어요.</div>
+      <div class="field big">결제 단계가 느리다는 얘기가 많아</div>
+      <div class="lbl">저장소</div>
+      <div class="chips"><span class="chip2">⎇ storefront-api ✕</span><span class="chip2">⎇ storefront-web ✕</span><span class="chip2 add">＋ 저장소</span></div>
+    </div>
+    <div class="mf"><span class="hint"><span class="link">↻ 다시 시도</span></span><span class="btns"><span class="btn">취소</span><span class="btn primary">스트림 만들기</span></span></div>
+  </div></div></div>
+</div>
+</body>
+</html>
