@@ -89,6 +89,8 @@ export const streamUpdateRpc = defineRpc({
   name: "streams.update",
   input: z.object({
     name: z.string(),
+    /** The title screens show; blank falls back to the folder name, which never changes. */
+    title: z.string().max(80).optional(),
     goal: z.string().max(500).optional(),
     repos: z.array(z.string().min(1)).max(20).optional(),
     threadModel: z.string().max(200).nullable().optional(),
@@ -126,4 +128,11 @@ export const streamArchiveRpc = defineRpc({
   name: "streams.archive",
   input: z.object({ name: z.string() }),
   output: z.object({ ok: z.literal(true) }),
+});
+
+/** Starts a new coordinator for the stream, in its workspace while that is still open, and archives the old one. */
+export const streamRestartRpc = defineRpc({
+  name: "streams.restart",
+  input: z.object({ name: z.string() }),
+  output: streamRecord,
 });
