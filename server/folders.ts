@@ -85,7 +85,7 @@ function checkRepos(repos: readonly string[]): void {
 
 export function createStreamFolder(
   root: string,
-  input: { name: string; title?: string; goal: string; repos: string[]; context?: string[] },
+  input: { name: string; title?: string; goal: string; repos: string[]; context?: string[]; instructions?: string },
 ): StreamRecord {
   if (!isStreamName(input.name)) throw new Error(`Stream name "${input.name}" must be letters, digits, ".", "_" or "-".`);
   checkRepos(input.repos);
@@ -106,9 +106,10 @@ export function createStreamFolder(
     for (let n = 2; existsSync(link); n++) link = join(root, input.name, CONTEXT_DIR, `${base}-${n}`);
     symlinkSync(path, link);
   }
-  const { context: _context, ...fields } = input;
+  const { context: _context, instructions, ...fields } = input;
   const record: StreamRecord = { ...fields, title: fields.title?.trim() || undefined, createdAt: new Date().toISOString() };
   writeRecord(root, record);
+  if (instructions?.trim()) writeFileSync(join(root, input.name, "INSTRUCTIONS.md"), instructions.trim());
   return record;
 }
 

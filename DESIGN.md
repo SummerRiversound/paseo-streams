@@ -90,7 +90,7 @@ components:
 
 ## Overview
 
-Streams is a Paseo plugin, so it has no brand of its own: every screen should look like a Paseo screen that happens to be about streams. It takes its colours from Paseo's theme, its controls from `@getpaseo/plugin/client/ui`, and its list shapes from Paseo's sidebar. The Streams screen is the reference for how this looks: see `@docs/design-reference/streams-list/README.md` and its mock `@docs/design-reference/streams-list/split.html`.
+Streams is a Paseo plugin, so it has no brand of its own: every screen should look like a Paseo screen that happens to be about streams. It takes its colours from Paseo's theme, its controls from `@getpaseo/plugin/client/ui`, and its list shapes from Paseo's sidebar. The Streams screen is the reference for how this looks: see `@docs/design-reference/streams-list/README.md` and its mock `@docs/design-reference/streams-list/split.html`. The New stream dialog follows `@docs/design-reference/new-stream/README.md`.
 
 ## Colors
 

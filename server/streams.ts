@@ -91,6 +91,7 @@ export async function createStream(
     goal: input.goal.trim(),
     repos: input.repos.map((repo) => repo.trim()).filter(Boolean),
     context: input.context,
+    instructions: input.instructions,
   });
   try {
     return await startCoordinator(paseo, root, record);

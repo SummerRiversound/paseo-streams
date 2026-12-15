@@ -1,10 +1,11 @@
-import { type ProjectRef, useProject, useProjects, useRpc, useTranslation } from "@getpaseo/plugin/client";
+import { type ProjectRef, usePaseo, useProject, useProjects, useRpc, useTranslation } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, Modal, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { Text, View, useWindowDimensions } from "react-native";
 import { type StreamRecord, foldersSuggestRpc, streamCreateRpc, streamsListRpc } from "../shared/rpc";
+import { type DraftField, type RepoCandidate, type StreamDraft, applyDraft, ruleDraft } from "../shared/draft";
 import { folderNameFor, isStreamName } from "../shared/streams";
 import { messages } from "./i18n";
 import { Press } from "./motion";
@@ -14,14 +15,48 @@ type Picker = "repos" | "context" | null;
 function makeStyles(theme: PluginTheme) {
   const c = theme.colors;
   return {
-    title: { fontSize: 20, fontWeight: "600" as const, color: c.foreground, paddingVertical: 4, borderWidth: 0 },
+    prompt: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 8,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 14,
+      lineHeight: 21,
+      color: c.foreground,
+      backgroundColor: c.surface0,
+      textAlignVertical: "top" as const,
+    },
+    again: { alignSelf: "flex-end" as const, marginTop: 6 },
+    label: { color: c.foregroundMuted, fontSize: 12, marginTop: 12, marginBottom: 4 },
+    field: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      fontSize: 14,
+      color: c.foreground,
+      backgroundColor: c.surface0,
+      textAlignVertical: "top" as const,
+    },
+    collapsed: {
+      flexDirection: "row" as const,
+      justifyContent: "space-between" as const,
+      alignItems: "center" as const,
+      marginTop: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 8,
+    },
     folderRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, minHeight: 24 },
     muted: { color: c.foregroundMuted, fontSize: 12 },
     link: { color: c.foregroundMuted, fontSize: 12, textDecorationLine: "underline" as const },
     folderInput: { fontSize: 12, color: c.foreground, borderBottomWidth: 1, borderColor: c.border, minWidth: 160, paddingVertical: 2 },
-    goal: { fontSize: 14, color: c.foreground, paddingVertical: 6, marginTop: 6, borderWidth: 0 },
     error: { color: c.statusDanger, fontSize: 12, marginTop: 2 },
-    chips: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 6, marginTop: 14 },
+    chips: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 6 },
     chip: {
       flexDirection: "row" as const,
       alignItems: "center" as const,
@@ -65,6 +100,8 @@ type Styles = ReturnType<typeof makeStyles>;
 
 /** The daemon wraps handler errors as "Request failed: … requestType=… code=…"; people need only the middle. */
 const plainError = (error: Error) => error.message.replace(/^Request failed:\s*/, "").replace(/\s*requestType=.*$/s, "");
+/** Stream folders and Paseo's own folders are Paseo projects too, but never a stream's repository. */
+const OWN_FOLDERS = /\/(Streams|\.paseo)(\/|$)/;
 const short = (path: string) => path.replace(/^\/Users\/[^/]+/, "~");
 const lastPart = (path: string) => path.split("/").filter(Boolean).at(-1) ?? path;
 
@@ -95,7 +132,7 @@ function PathPicker(props: { mode: "repos" | "context"; styles: Styles; theme: P
     where: (project) =>
       mode === "repos" &&
       !typedPath &&
-      !/\/(Streams|\.paseo)(\/|$)/.test(project.rootPath) &&
+      !OWN_FOLDERS.test(project.rootPath) &&
       !taken.includes(project.rootPath) &&
       (!needle || project.displayName.toLowerCase().includes(needle) || project.rootPath.toLowerCase().includes(needle)),
     orderBy: "displayName",
@@ -161,6 +198,21 @@ function Chip(props: { path: string; kind: "repos" | "context"; styles: Styles; 
   );
 }
 
+/** Paseo projects a stream can draw its repositories from; stream folders and Paseo's own are left out. */
+function useRepoCandidates(): RepoCandidate[] {
+  const paseo = usePaseo();
+  const query = useQuery({
+    queryKey: ["streams", "repo-candidates"],
+    queryFn: async () =>
+      (await paseo.projects.list()).projects
+        .filter((project) => !OWN_FOLDERS.test(project.projectRootPath))
+        .map((project) => ({ name: project.projectDisplayName, path: project.projectRootPath })),
+  });
+  return query.data ?? [];
+}
+
+const EMPTY: StreamDraft = { title: "", goal: "", repos: [], instructions: "" };
+
 export function NewStreamDialog(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -173,18 +225,23 @@ export function NewStreamDialog(props: {
   const styles = useMemo(() => makeStyles(theme), [theme]);
   // Phones have no ⌘ key; the shortcut hint shows only on wide windows.
   const wide = useWindowDimensions().width >= 600;
-  const [title, setTitle] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [drafted, setDrafted] = useState(false);
+  const [draft, setDraft] = useState<StreamDraft>(EMPTY);
+  // Fields the user changed by hand; drafting again leaves them alone.
+  const [edited, setEdited] = useState<ReadonlySet<DraftField>>(new Set());
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [folder, setFolder] = useState<string | null>(null);
   const [editingFolder, setEditingFolder] = useState(false);
-  const [goal, setGoal] = useState("");
-  const [repos, setRepos] = useState<string[]>([]);
   const [context, setContext] = useState<string[]>([]);
   const [picker, setPicker] = useState<Picker>(null);
+  const candidates = useRepoCandidates();
   const list = useRpc(streamsListRpc);
   const existing = useQuery({ queryKey: ["streams", "list"], queryFn: () => list({}) });
   const create = useRpc(streamCreateRpc);
   const queryClient = useQueryClient();
 
+  const title = draft.title;
   const name = folder ?? folderNameFor(title);
   const nameError = !title.trim()
     ? null
@@ -193,19 +250,31 @@ export function NewStreamDialog(props: {
       : existing.data?.streams.some((stream) => stream.name === name)
         ? t("dialog.nameTaken")
         : null;
-  const ready = Boolean(title.trim()) && !nameError;
+  const ready = drafted && Boolean(title.trim()) && !nameError;
 
+  const edit = <F extends DraftField>(field: F, value: StreamDraft[F]) => {
+    setDraft((current) => ({ ...current, [field]: value }));
+    setEdited((current) => new Set(current).add(field));
+  };
+  const fill = () => {
+    if (!prompt.trim()) return;
+    setDraft((current) => applyDraft(current, ruleDraft(prompt, candidates), edited));
+    setDrafted(true);
+  };
   const reset = () => {
-    setTitle("");
+    setPrompt("");
+    setDrafted(false);
+    setDraft(EMPTY);
+    setEdited(new Set());
+    setInstructionsOpen(false);
     setFolder(null);
     setEditingFolder(false);
-    setGoal("");
-    setRepos([]);
     setContext([]);
     setPicker(null);
   };
   const mutation = useMutation({
-    mutationFn: () => create({ name, title: title.trim(), goal: goal.trim(), repos, context }),
+    mutationFn: () =>
+      create({ name, title: title.trim(), goal: draft.goal.trim(), repos: draft.repos, context, instructions: draft.instructions }),
     onSuccess: async (stream) => {
       await queryClient.invalidateQueries({ queryKey: ["streams", "list"] });
       reset();
@@ -221,9 +290,11 @@ export function NewStreamDialog(props: {
     submitting.current = true;
     mutation.mutate(undefined, { onSettled: () => (submitting.current = false) });
   };
-  // ⌘Enter (Ctrl+Enter elsewhere) creates from any field, as Linear's and Claude's dialogs do.
+  // ⌘Enter (Ctrl+Enter elsewhere) presses the filled button from any field: Draft first, then Create stream.
   const onKeyPress = (event: { nativeEvent: { key: string; metaKey?: boolean; ctrlKey?: boolean } }) => {
-    if (event.nativeEvent.key === "Enter" && (event.nativeEvent.metaKey || event.nativeEvent.ctrlKey)) submit();
+    if (event.nativeEvent.key !== "Enter" || !(event.nativeEvent.metaKey || event.nativeEvent.ctrlKey)) return;
+    if (drafted) submit();
+    else fill();
   };
   // While the coordinator is being made the dialog stays open, so a stream never appears behind the user's back.
   const onModalChange = (next: boolean) => {
@@ -232,101 +303,159 @@ export function NewStreamDialog(props: {
     onOpenChange(next);
   };
   const pick = (path: string) => {
-    if (picker === "repos") setRepos((current) => [...current, path]);
+    if (picker === "repos") edit("repos", [...draft.repos, path]);
     if (picker === "context") setContext((current) => [...current, path]);
     setPicker(null);
   };
+  const lines = draft.instructions.split("\n").filter((line) => line.trim()).length;
 
   const fields = (
     <>
-        <TextInput
-          value={title}
-          onChangeText={setTitle}
-          autoFocus
-          placeholder={t("dialog.titlePlaceholder")}
-          placeholderTextColor={theme.colors.foregroundMuted}
-          accessibilityLabel={t("dialog.titlePlaceholder")}
-          onKeyPress={onKeyPress}
-          onSubmitEditing={submit}
-          style={styles.title}
-        />
-        <View style={styles.folderRow}>
-          {editingFolder ? (
-            <>
-              <Text style={styles.muted}>~/Streams/</Text>
-              <TextInput
-                value={name}
-                onChangeText={setFolder}
-                autoFocus
-                autoCapitalize="none"
-                accessibilityLabel={t("dialog.folderLabel")}
-                onKeyPress={onKeyPress}
-                style={styles.folderInput}
+      <TextInput
+        value={prompt}
+        onChangeText={setPrompt}
+        autoFocus
+        multiline
+        placeholder={t("dialog.promptPlaceholder")}
+        placeholderTextColor={theme.colors.foregroundMuted}
+        accessibilityLabel={t("dialog.promptLabel")}
+        onKeyPress={onKeyPress}
+        style={[styles.prompt, { minHeight: drafted ? 64 : 120 }]}
+      />
+      {drafted ? (
+        <>
+          <Press accessibilityRole="button" style={styles.again} disabled={!prompt.trim()} onPress={fill}>
+            <Text style={styles.link}>{t("dialog.draftAgain")}</Text>
+          </Press>
+          <Text style={styles.label}>{t("dialog.name")}</Text>
+          <TextInput
+            value={title}
+            onChangeText={(value) => edit("title", value)}
+            placeholder={t("dialog.titlePlaceholder")}
+            placeholderTextColor={theme.colors.foregroundMuted}
+            accessibilityLabel={t("dialog.name")}
+            onKeyPress={onKeyPress}
+            onSubmitEditing={submit}
+            style={styles.field}
+          />
+          {nameError ? <Text style={styles.error}>{nameError}</Text> : null}
+          <Text style={styles.label}>{t("dialog.goal")}</Text>
+          <TextInput
+            value={draft.goal}
+            onChangeText={(value) => edit("goal", value)}
+            placeholder={t("screen.goalPlaceholder")}
+            placeholderTextColor={theme.colors.foregroundMuted}
+            accessibilityLabel={t("dialog.goal")}
+            onKeyPress={onKeyPress}
+            style={styles.field}
+          />
+          <Text style={styles.label}>{t("dialog.repositories")}</Text>
+          <View style={styles.chips}>
+            {draft.repos.map((path) => (
+              <Chip
+                key={`r:${path}`}
+                path={path}
+                kind="repos"
+                styles={styles}
+                theme={theme}
+                onRemove={() => edit("repos", draft.repos.filter((item) => item !== path))}
               />
-            </>
-          ) : (
-            <>
-              <Text style={styles.muted}>{t("dialog.folder", { path: `~/Streams/${name || "…"}` })}</Text>
-              <Press accessibilityRole="button" onPress={() => setEditingFolder(true)}>
-                <Text style={styles.link}>{t("dialog.change")}</Text>
+            ))}
+            {context.map((path) => (
+              <Chip key={`c:${path}`} path={path} kind="context" styles={styles} theme={theme} onRemove={() => setContext((current) => current.filter((item) => item !== path))} />
+            ))}
+            {(["repos", "context"] as const).map((mode) => (
+              <Press
+                key={mode}
+                accessibilityRole="button"
+                accessibilityLabel={mode === "repos" ? t("dialog.addRepo") : t("dialog.addContext")}
+                accessibilityState={{ expanded: picker === mode }}
+                style={[styles.chip, styles.chipAdd, picker === mode && styles.chipOn]}
+                onPress={() => setPicker((current) => (current === mode ? null : mode))}
+              >
+                <Text style={styles.chipAddText}>{mode === "repos" ? "+" : t("dialog.addContext")}</Text>
               </Press>
-            </>
-          )}
-        </View>
-        {nameError ? <Text style={styles.error}>{nameError}</Text> : null}
-        <TextInput
-          value={goal}
-          onChangeText={setGoal}
-          placeholder={t("screen.goal")}
-          placeholderTextColor={theme.colors.foregroundMuted}
-          accessibilityLabel={t("screen.goal")}
-          onKeyPress={onKeyPress}
-          style={styles.goal}
-        />
-        <View style={styles.chips}>
-          {repos.map((path) => (
-            <Chip key={`r:${path}`} path={path} kind="repos" styles={styles} theme={theme} onRemove={() => setRepos((current) => current.filter((item) => item !== path))} />
-          ))}
-          {context.map((path) => (
-            <Chip key={`c:${path}`} path={path} kind="context" styles={styles} theme={theme} onRemove={() => setContext((current) => current.filter((item) => item !== path))} />
-          ))}
-          {(["repos", "context"] as const).map((mode) => (
-            <Press
-              key={mode}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: picker === mode }}
-              style={[styles.chip, styles.chipAdd, picker === mode && styles.chipOn]}
-              onPress={() => setPicker((current) => (current === mode ? null : mode))}
-            >
-              <Text style={styles.chipAddText}>{mode === "repos" ? t("dialog.addRepo") : t("dialog.addContext")}</Text>
-            </Press>
-          ))}
-        </View>
-        {picker ? <PathPicker mode={picker} styles={styles} theme={theme} taken={[...repos, ...context]} onPick={pick} /> : null}
-        {mutation.error ? <Text style={styles.error}>{t("dialog.createError", { message: plainError(mutation.error) })}</Text> : null}
+            ))}
+          </View>
+          {picker ? <PathPicker mode={picker} styles={styles} theme={theme} taken={[...draft.repos, ...context]} onPick={pick} /> : null}
+          <Press
+            accessibilityRole="button"
+            accessibilityState={{ expanded: instructionsOpen }}
+            style={styles.collapsed}
+            onPress={() => setInstructionsOpen((current) => !current)}
+          >
+            <Text style={styles.chipText}>
+              {t("dialog.instructions")} <Text style={styles.muted}>· {lines > 0 ? t("dialog.lines", { count: lines }) : t("dialog.none")}</Text>
+            </Text>
+            <Text style={styles.muted}>{instructionsOpen ? t("dialog.collapse") : t("dialog.expand")}</Text>
+          </Press>
+          {instructionsOpen ? (
+            <TextInput
+              value={draft.instructions}
+              onChangeText={(value) => edit("instructions", value)}
+              multiline
+              placeholder={t("dialog.instructionsPlaceholder")}
+              placeholderTextColor={theme.colors.foregroundMuted}
+              accessibilityLabel={t("dialog.instructions")}
+              onKeyPress={onKeyPress}
+              style={[styles.field, { minHeight: 96 }]}
+            />
+          ) : null}
+        </>
+      ) : null}
+      {mutation.error ? <Text style={styles.error}>{t("dialog.createError", { message: plainError(mutation.error) })}</Text> : null}
     </>
   );
+  const hint = mutation.isPending ? (
+    <Text style={styles.muted}>{t("dialog.preparing")}</Text>
+  ) : !drafted ? (
+    <Text style={styles.muted}>{wide ? t("dialog.draftShortcut") : ""}</Text>
+  ) : editingFolder ? (
+    <>
+      <Text style={styles.muted}>~/Streams/</Text>
+      <TextInput
+        value={name}
+        onChangeText={setFolder}
+        autoFocus
+        autoCapitalize="none"
+        accessibilityLabel={t("dialog.folderLabel")}
+        onKeyPress={onKeyPress}
+        style={styles.folderInput}
+      />
+    </>
+  ) : (
+    <>
+      <Text style={styles.muted} numberOfLines={1}>
+        {t("dialog.folder", { path: `~/Streams/${name || "…"}` })}
+      </Text>
+      <Press accessibilityRole="button" onPress={() => setEditingFolder(true)}>
+        <Text style={styles.link}>{t("dialog.change")}</Text>
+      </Press>
+    </>
+  );
+  const busy = mutation.isPending;
+  const primaryDisabled = drafted ? !ready || busy : !prompt.trim();
   const footer = (
-        <View style={styles.footer}>
-          <Text style={[styles.muted, { flex: 1 }]}>{mutation.isPending ? t("dialog.preparing") : wide ? t("dialog.shortcut") : ""}</Text>
-          <Press
-            accessibilityRole="button"
-            disabled={mutation.isPending}
-            style={[styles.button, styles.secondary, mutation.isPending && { opacity: 0.5 }]}
-            onPress={() => onModalChange(false)}
-          >
-            <Text style={styles.secondaryText}>{t("cancel")}</Text>
-          </Press>
-          <Press
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !ready || mutation.isPending }}
-            disabled={!ready || mutation.isPending}
-            style={[styles.button, styles.primary, (!ready || mutation.isPending) && { opacity: 0.5 }]}
-            onPress={submit}
-          >
-            <Text style={styles.primaryText}>{mutation.isPending ? t("screen.creating") : t("screen.create")}</Text>
-          </Press>
-        </View>
+    <View style={styles.footer}>
+      <View style={[styles.folderRow, { flex: 1, minWidth: 0 }]}>{hint}</View>
+      <Press
+        accessibilityRole="button"
+        disabled={busy}
+        style={[styles.button, styles.secondary, busy && { opacity: 0.5 }]}
+        onPress={() => onModalChange(false)}
+      >
+        <Text style={styles.secondaryText}>{t("cancel")}</Text>
+      </Press>
+      <Press
+        accessibilityRole="button"
+        accessibilityState={{ disabled: primaryDisabled }}
+        disabled={primaryDisabled}
+        style={[styles.button, styles.primary, primaryDisabled && { opacity: 0.5 }]}
+        onPress={drafted ? submit : fill}
+      >
+        <Text style={styles.primaryText}>{!drafted ? t("dialog.draft") : busy ? t("screen.creating") : t("screen.create")}</Text>
+      </Press>
+    </View>
   );
 
   return (
