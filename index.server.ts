@@ -2,6 +2,7 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { join } from "node:path";
 import { STREAMS_ROOT, listStreamFiles, listStreams, readStream, suggestFolders, updateStream } from "./server/folders";
 import { addStreamNotifications } from "./server/notify";
+import { addUntaggedThreadCheck } from "./server/untagged";
 import { threadState } from "./server/state";
 import { archiveStream, createStream, listStreamRecords } from "./server/streams";
 import { streamThreads } from "./server/threads";
@@ -42,5 +43,10 @@ export default function contribute(server: PluginServerContext) {
     updateStream(STREAMS_ROOT, name, patch);
     return { ok: true as const };
   });
-  return addStreamNotifications(server);
+  const offUntagged = addUntaggedThreadCheck(server);
+  const offNotifications = addStreamNotifications(server);
+  return () => {
+    offUntagged();
+    offNotifications();
+  };
 }

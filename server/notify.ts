@@ -1,6 +1,8 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { type NotifyEvent, streamNotification } from "../shared/notify";
-import { isCoordinator, streamTitle } from "../shared/streams";
+import { STREAM_LABEL, isCoordinator, streamLabelsOf, streamTitle } from "../shared/streams";
+
+const isStreamAgent = (labels: Record<string, string>) => labels[STREAM_LABEL] !== undefined;
 import { STREAMS_ROOT, listStreams } from "./folders";
 
 type Paseo = Parameters<Parameters<PluginServerContext["addHook"]>[1]>[1]["paseo"];
@@ -13,6 +15,13 @@ async function replyOf(paseo: Paseo, agentId: string, turnId: string | null): Pr
     .map(({ item }) => (item.type === "assistant_message" ? item.text : ""))
     .join("")
     .trim();
+}
+
+/** The agent's labels, with the stream filled in from a coordinator parent for a thread started without the label. */
+async function labelsOf(paseo: Paseo, agent: { id: string; parentAgentId: string | null }): Promise<Record<string, string>> {
+  const labels = (await paseo.agents.ref(agent.id).refresh())?.agent.labels ?? {};
+  if (!agent.parentAgentId || isStreamAgent(labels)) return labels;
+  return streamLabelsOf(labels, (await paseo.agents.ref(agent.parentAgentId).refresh())?.agent.labels ?? null);
 }
 
 async function send(
@@ -33,7 +42,7 @@ async function send(
 export function addStreamNotifications(server: PluginServerContext) {
   const offTurn = server.addHook("agent.turn.after", async ({ agent, turnId, outcome }, { paseo }) => {
     if (!agent.background) return;
-    const labels = (await paseo.agents.ref(agent.id).refresh())?.agent.labels ?? {};
+    const labels = await labelsOf(paseo, agent);
     const text =
       outcome.kind === "failed"
         ? outcome.error.message
@@ -44,7 +53,7 @@ export function addStreamNotifications(server: PluginServerContext) {
   });
   const offPermission = server.addHook("agent.permission.before", async ({ agent, request }, { paseo }) => {
     if (!agent.background) return;
-    const labels = (await paseo.agents.ref(agent.id).refresh())?.agent.labels ?? {};
+    const labels = await labelsOf(paseo, agent);
     const text = request.title ?? request.description ?? request.name;
     await send(server, { ...agent, labels }, { kind: "permission", text }, `permission:${agent.id}:${request.id}`);
   });

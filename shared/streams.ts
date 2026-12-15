@@ -27,6 +27,7 @@ export function coordinatorInstructions(
 ): string {
   const lines = [
     `You are the coordinator of the stream "${stream}". The user sends you a stream of related work in this one conversation.`,
+    "These rules only decide how work reaches threads. Where the user's own instructions (their CLAUDE.md files, the stream instructions) say how to work, when to ask, how to review or how to report, follow those first; a thread is a session the user would otherwise have started, and it follows the same instructions.",
   ];
   if (goal) lines.push(`The stream's goal: ${goal}`);
   if (threadModel) lines.push(`- Create threads with the provider "${threadModel}" unless the user asks for another model.`);
@@ -46,6 +47,8 @@ export function coordinatorInstructions(
       "The stream's repositories:",
       ...repos.map((repo) => `  - ${repo}`),
       "- For work that changes code in one of them, first create a worktree workspace with the Paseo create_workspace tool (isolation \"worktree\", path set to that repository), then create the thread there with create_agent and that workspaceId.",
+      "- For work that only reads one of them (analysis, review, questions about the code), create the thread in a workspace on the repository itself (create_workspace with isolation \"local\" and path set to that repository), so it starts with the repository's own instructions and memory.",
+      "- Create a thread in the stream folder only when its work touches none of the repositories.",
     );
   }
   return lines.join("\n");
@@ -118,6 +121,32 @@ export function folderNameFor(title: string): string {
 /** What screens show for a stream: its title, or the folder name for streams made before titles. */
 export function streamTitle(stream: { name: string; title?: string }): string {
   return stream.title || stream.name;
+}
+
+/**
+ * An agent's labels with the stream label filled in from its parent when the parent is a stream's
+ * coordinator: a thread the coordinator started without the label still belongs to the stream.
+ */
+export function streamLabelsOf(
+  labels: Readonly<Record<string, string>>,
+  parentLabels: Readonly<Record<string, string>> | null,
+): Record<string, string> {
+  if (labels[STREAM_LABEL] !== undefined || !parentLabels || !isCoordinator(parentLabels)) return { ...labels };
+  return { ...labels, [STREAM_LABEL]: parentLabels[STREAM_LABEL]! };
+}
+
+/**
+ * What to tell a coordinator whose new child agent lacks the stream label: such an agent opened
+ * without the stream's instructions and memory, and plugins cannot add a label afterwards.
+ */
+export function untaggedThreadNote(
+  labels: Readonly<Record<string, string>>,
+  parentLabels: Readonly<Record<string, string>>,
+  title: string | null,
+): string | null {
+  if (labels[STREAM_LABEL] !== undefined || !isCoordinator(parentLabels)) return null;
+  const label = `{"${STREAM_LABEL}": "${parentLabels[STREAM_LABEL]}"}`;
+  return `Streams: the thread "${title ?? "untitled"}" you just created has no ${label} label, so it started without the stream's instructions and memory and stays out of the stream's lists. Archive it and create it again with that label.`;
 }
 
 /**
