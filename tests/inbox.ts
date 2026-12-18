@@ -2,11 +2,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { answerInbox, askTool, resolveTool } from "../server/inbox";
+import { answerInbox, askTool, listInbox, resolveTool } from "../server/inbox";
+import { createStreamFolder, writeRecord } from "../server/folders";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { addWaitingClear, waitingTool } from "../server/waiting";
-import { INBOX_KEY, WAITING_OPTIONS_KEY, questionsOf, waitingOptionsOf } from "../shared/inbox";
+import { INBOX_KEY, type InboxThread, WAITING_OPTIONS_KEY, inboxItems, questionsOf, waitingOptionsOf } from "../shared/inbox";
 import { ROLE_LABEL, STREAM_LABEL } from "../shared/streams";
-import { WAITING_KEY } from "../shared/status";
+import { RESOLUTION_KEY, WAITING_KEY } from "../shared/status";
 import { fakePaseo } from "./fakes/paseo";
 
 const coordinatorLabels = { [STREAM_LABEL]: "storefront", [ROLE_LABEL]: "coordinator" };
@@ -85,4 +89,84 @@ test("a thread's waiting question keeps its quick answers until its next turn st
   await hook!({ agent: { id: "t1", metadata: metadata() } }, fake.context);
   assert.equal(WAITING_KEY in metadata(), false);
   assert.equal(WAITING_OPTIONS_KEY in metadata(), false);
+});
+
+const stream = { stream: "storefront", streamTitle: "Storefront", coordinatorId: "coord", coordinatorWorkspaceId: "ws" };
+const thread = (id: string, over: Partial<InboxThread> = {}): InboxThread => ({
+  id,
+  title: id,
+  workspaceId: "ws",
+  status: "idle",
+  attentionReason: null,
+  lastActivityAt: "2026-12-18T09:00:00.000Z",
+  metadata: {},
+  lastError: null,
+  permission: null,
+  pr: null,
+  ...over,
+});
+const NOW = Date.parse("2026-12-18T10:00:00.000Z");
+const kinds = (items: { kind: string; agentId: string }[]) => items.map((item) => `${item.kind}:${item.agentId}`);
+
+test("the inbox holds a thread's question, permission, failure and open pull request, not a plain finish", () => {
+  const items = inboxItems(stream, { metadata: {} }, [
+    thread("asks", { metadata: { [WAITING_KEY]: "develop or main?", [WAITING_OPTIONS_KEY]: ["develop", "main"] } }),
+    thread("perm", { permission: { id: "p1", text: "Run npm test" } }),
+    thread("broke", { status: "error", lastError: "model not found" }),
+    thread("review", { workspaceId: "ws-tree", pr: { number: 52, state: "OPEN", isMerged: false, url: "https://x/52" } }),
+    thread("done"),
+    thread("working", { status: "running", metadata: { [WAITING_KEY]: "stale question" } }),
+  ], NOW);
+  assert.deepEqual(kinds(items).sort(), ["decision:asks", "failure:broke", "permission:perm", "review:review"]);
+  const asks = items.find((item) => item.agentId === "asks")!;
+  assert.equal(asks.text, "develop or main?");
+  assert.deepEqual(asks.options, ["develop", "main"]);
+  assert.equal(items.find((item) => item.agentId === "broke")!.text, "model not found");
+  assert.equal(items.find((item) => item.agentId === "review")!.pr?.url, "https://x/52");
+});
+
+test("a thread marked resolved leaves the inbox", () => {
+  const items = inboxItems(stream, { metadata: {} }, [thread("broke", { status: "error", metadata: { [RESOLUTION_KEY]: "resolved" } })], NOW);
+  assert.deepEqual(items, []);
+});
+
+test("coordinator questions join the inbox as decisions addressed to the coordinator", () => {
+  const metadata = { [INBOX_KEY]: [{ id: "q1", question: "3s or 5s?", why: "Both threads use it", options: ["3s", "5s"], blocks: ["a", "b"], askedAt: "2026-12-18T08:00:00.000Z" }] };
+  const [item] = inboxItems(stream, { metadata }, [], NOW);
+  assert.equal(item!.kind, "decision");
+  assert.equal(item!.agentId, "coord");
+  assert.equal(item!.questionId, "q1");
+  assert.equal(item!.why, "Both threads use it");
+  assert.deepEqual(item!.blocks, ["a", "b"]);
+});
+
+test("items that hold up the most threads come first, then the oldest", () => {
+  const metadata = {
+    [INBOX_KEY]: [
+      { id: "q-one", question: "one", options: [], blocks: ["a"], askedAt: "2026-12-18T09:30:00.000Z" },
+      { id: "q-three", question: "three", options: [], blocks: ["a", "b", "c"], askedAt: "2026-12-18T09:50:00.000Z" },
+      { id: "q-none", question: "none", options: [], blocks: [], askedAt: "2026-12-18T07:00:00.000Z" },
+    ],
+  };
+  const items = inboxItems(stream, { metadata }, [thread("perm", { permission: { id: "p1", text: "x" }, lastActivityAt: "2026-12-18T09:00:00.000Z" })], NOW);
+  assert.deepEqual(items.map((item) => item.text), ["three", "x", "one", "none"]);
+});
+
+test("the stream inbox lists a pending permission, and allowing it answers the thread", async () => {
+  const base = mkdtempSync(join(tmpdir(), "streams-"));
+  writeRecord(base, { ...createStreamFolder(base, { name: "storefront", title: "Storefront", goal: "", repos: [] }), workspaceId: "ws", coordinatorId: "coord" });
+  const fake = fakePaseo([
+    { id: "coord", workspaceId: "ws", labels: coordinatorLabels, metadata: { [INBOX_KEY]: [{ id: "q1", question: "Ship?", options: [], blocks: [], askedAt: "2026-12-18T08:00:00.000Z" }] } },
+    { id: "t1", workspaceId: "ws", title: "Fix cart", labels: { [STREAM_LABEL]: "storefront" }, pendingPermissions: [{ id: "p1", name: "Bash", title: "Run npm test" }] },
+    { id: "other", workspaceId: "ws2", labels: { [STREAM_LABEL]: "billing" }, status: "error" },
+  ]);
+  const { items } = await listInbox({}, fake.context, base);
+  assert.deepEqual(items.map((item) => [item.kind, item.agentId, item.text, item.streamTitle]), [
+    ["permission", "t1", "Run npm test", "Storefront"],
+    ["decision", "coord", "Ship?", "Storefront"],
+  ]);
+  await answerInbox({ agentId: "t1", permissionId: "p1", answer: "allow" }, fake.context);
+  assert.ok(fake.calls.includes("allow p1 on t1"));
+  assert.deepEqual((await listInbox({ stream: "storefront" }, fake.context, base)).items.map((item) => item.kind), ["decision"]);
+  await assert.rejects(answerInbox({ agentId: "t1", permissionId: "p1", answer: "maybe" }, fake.context));
 });

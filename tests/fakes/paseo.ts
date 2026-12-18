@@ -11,6 +11,8 @@ export interface FakeAgent {
   status?: "initializing" | "idle" | "running" | "error" | "closed";
   lastUsage?: { totalCostUsd?: number; inputTokens?: number };
   metadata?: Record<string, unknown>;
+  pendingPermissions?: { id: string; name: string; title?: string }[];
+  lastError?: string;
 }
 
 /**
@@ -57,7 +59,7 @@ export function fakePaseo(
         entries: [...byId.values()]
           .filter((agent) => filter?.includeArchived || !agent.archivedAt)
           .filter((agent) => Object.entries(filter?.labels ?? {}).every(([key, value]) => agent.labels[key] === value))
-          .map((agent) => ({ agent: { status: "idle", ...agent, archivedAt: agent.archivedAt ?? null } })),
+          .map((agent) => ({ agent: { status: "idle", updatedAt: "2026-12-18T09:00:00.000Z", ...agent, archivedAt: agent.archivedAt ?? null } })),
         pageInfo: { hasMore: false, nextCursor: null },
       }),
       create: async (options: { title?: string; labels?: Record<string, string> } & (typeof created)[number]) => {
@@ -71,6 +73,11 @@ export function fakePaseo(
         send: async (text: string, options?: { activeTurnBehavior?: string }) => {
           calls.push(`send ${id} ${options?.activeTurnBehavior}`);
           sent.push({ to: id, text, activeTurnBehavior: options?.activeTurnBehavior });
+        },
+        respondToPermission: async ({ requestId, response }: { requestId: string; response: { behavior: string } }) => {
+          calls.push(`${response.behavior} ${requestId} on ${id}`);
+          const agent = byId.get(id)!;
+          agent.pendingPermissions = agent.pendingPermissions?.filter((permission) => permission.id !== requestId);
         },
         /** Like the daemon: top-level keys replace, null removes the key. */
         setMetadata: async (patch: Record<string, unknown>) => {
