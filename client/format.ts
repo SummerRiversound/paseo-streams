@@ -13,6 +13,12 @@ export function formatCount(n: number, locale: string): string {
   return numberFormat(locale).format(n);
 }
 
+/** How a "52 / 16,000" character count reads: a warning past 90% of the limit, over past the limit itself. */
+export function countTone(length: number, limit: number): "plain" | "near" | "over" {
+  if (length > limit) return "over";
+  return length > limit * 0.9 ? "near" : "plain";
+}
+
 /** A cost in US dollars written the app language's way; a cost nobody reported is "—", never $0. */
 export function formatUsd(usd: number | null, locale: string): string {
   if (usd === null) return "—";

@@ -6,7 +6,7 @@ import { Press } from "./motion";
 
 type Colors = PluginTheme["colors"];
 
-/** A setting's row naming what it holds now, with a chevron that opens its picker. */
+/** A setting's row naming what it holds now in plain 13px text, with a chevron that opens its picker; no box. */
 export function OpenRow({ c, label, hint, now, onPress }: { c: Colors; label: string; hint?: string; now: string; onPress: () => void }) {
   return (
     <SettingsRow label={label} {...(hint ? { hint } : {})}>
@@ -14,8 +14,9 @@ export function OpenRow({ c, label, hint, now, onPress }: { c: Colors; label: st
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${now}`}
         onPress={onPress}
-        hoverStyle={{ backgroundColor: c.surface2 }}
-        style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32, maxWidth: 280, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: c.border }}
+        pressScale={1}
+        hitSlop={6}
+        style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 28, maxWidth: 280 }}
       >
         <Text style={{ flexShrink: 1, color: c.foreground, fontSize: 13 }} numberOfLines={1}>
           {now}
