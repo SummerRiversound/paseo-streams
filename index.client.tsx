@@ -1,7 +1,7 @@
 import { type PluginClientContext, type PluginSidebarItemProps, useTranslation } from "@getpaseo/plugin/client";
-import { SidebarRow } from "@getpaseo/plugin/client/ui";
+import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { Text, View } from "react-native";
-import { PulseDot } from "./client/motion";
+import { Press, PulseDot } from "./client/motion";
 import { makeHeaderButtons } from "./client/header";
 import { messages } from "./client/i18n";
 import { streamPane } from "./client/navigate";
@@ -12,25 +12,41 @@ import { useWaitingCount } from "./client/stream-threads";
 import { makeStreamsScreen } from "./client/streams-screen";
 import { makeThreadsPanel } from "./client/threads";
 
-function StreamsItem({ currentScreen, openScreen, theme }: PluginSidebarItemProps) {
-  const waiting = useWaitingCount();
-  const { t } = useTranslation(messages);
-  return (
-    <SidebarRow
-      icon="Waves"
-      label={t("streams")}
-      active={currentScreen?.screenId === "streams"}
-      onPress={() => openScreen({ screenId: "streams" })}
-      trailing={
-        waiting ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <PulseDot color={theme.colors.statusWarning} size={6} />
-            <Text style={{ color: theme.colors.statusWarning, fontSize: 12 }}>{waiting}</Text>
+function makeStreamsItem(client: PluginClientContext) {
+  // Hosts before 0.21 have no sidebar view controller; there the view is chosen under Settings → Sidebar.
+  const views = client.sidebarView as PluginClientContext["sidebarView"] | undefined;
+  return function StreamsItem({ currentScreen, openScreen, theme }: PluginSidebarItemProps) {
+    const waiting = useWaitingCount();
+    const { t } = useTranslation(messages);
+    return (
+      <SidebarRow
+        icon="Waves"
+        label={t("streams")}
+        active={currentScreen?.screenId === "streams"}
+        onPress={() => openScreen({ screenId: "streams" })}
+        trailing={
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {waiting ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <PulseDot color={theme.colors.statusWarning} size={6} />
+                <Text style={{ color: theme.colors.statusWarning, fontSize: 12 }}>{waiting}</Text>
+              </View>
+            ) : null}
+            {views ? (
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={t("sidebar.toggleView")}
+                hitSlop={6}
+                onPress={() => void views.toggle("streams")}
+              >
+                <Icon name="PanelLeft" size={14} color={theme.colors.foregroundMuted} />
+              </Press>
+            ) : null}
           </View>
-        ) : undefined
-      }
-    />
-  );
+        }
+      />
+    );
+  };
 }
 
 export default function contribute(client: PluginClientContext) {
@@ -38,7 +54,7 @@ export default function contribute(client: PluginClientContext) {
   void headers.sync();
   const timer = setInterval(() => void headers.sync(), 30_000);
   client.addScreen({ id: "streams", title: messages.message("streams"), Component: makeStreamsScreen(client, headers.sync) });
-  client.addSidebarHeaderItem({ id: "streams", title: messages.message("streams"), Component: StreamsItem });
+  client.addSidebarHeaderItem({ id: "streams", title: messages.message("streams"), Component: makeStreamsItem(client) });
   client.addSidebarView({
     id: "streams",
     title: messages.message("streams"),
