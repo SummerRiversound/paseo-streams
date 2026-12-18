@@ -173,6 +173,7 @@ const en = {
     lastActivity: "Last activity",
   },
   tab: {
+    chat: "Chat",
     summary: "Summary",
     threads: "Threads {{count}}",
     artifacts: "Artifacts {{count}}",
@@ -475,6 +476,7 @@ const ko = {
     lastActivity: "최근 활동",
   },
   tab: {
+    chat: "채팅",
     summary: "요약",
     threads: "스레드 {{count}}",
     artifacts: "산출물 {{count}}",
