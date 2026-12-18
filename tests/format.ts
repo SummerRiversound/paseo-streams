@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { draftShortcutKeys, fileIconName, formatCount, formatUsd } from "../client/format";
+import { draftShortcutKeys, fileIconName, formatCount, formatPercent, formatUsd } from "../client/format";
 
 test("counts follow the app language, not the device's", () => {
   assert.equal(formatCount(16000, "de"), "16.000");
@@ -40,4 +40,9 @@ test("a folder shows a folder icon and an unknown or missing extension a plain f
   assert.equal(fileIconName("docs.md", true), "Folder");
   assert.equal(fileIconName("script.sh", false), "File");
   assert.equal(fileIconName("Makefile", false), "File");
+});
+
+test("a share of the total is a whole percentage written the app language's way", () => {
+  assert.equal(formatPercent(0.426, "en"), "43%");
+  assert.match(formatPercent(0.426, "de"), /^43\s%$/);
 });

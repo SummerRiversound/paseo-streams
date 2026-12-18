@@ -21,11 +21,10 @@ import {
   streamRestartRpc,
   streamResumeRpc,
   streamUpdateRpc,
-  streamUsageRpc,
 } from "../shared/rpc";
 import { INSTRUCTIONS_LIMIT, streamTitle } from "../shared/streams";
 import { BringInPicker } from "./bring-in";
-import { formatCount, formatUsd } from "./format";
+import { formatCount } from "./format";
 import { Press } from "./motion";
 import { messages } from "./i18n";
 import { PickerBody, PickerButtons, pickerListHeight } from "./pickers";
@@ -68,9 +67,6 @@ function makeStyles(theme: PluginTheme) {
     secondary: { backgroundColor: theme.colors.surface2 },
     secondaryText: { color: theme.colors.foreground, fontSize: 13 },
     hint: { color: theme.colors.foregroundMuted, fontSize: 13 },
-    usageRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 12, paddingVertical: 6 },
-    usageTitle: { flex: 1, color: theme.colors.foreground, fontSize: 13 },
-    usageCost: { color: theme.colors.foreground, fontSize: 13, fontVariant: ["tabular-nums" as const] },
     error: { color: theme.colors.statusDanger, fontSize: 13 },
     goalRow: { paddingHorizontal: 16, paddingVertical: 12, gap: 2 },
     goalLabel: { color: theme.colors.foreground, fontSize: 14 },
@@ -143,39 +139,6 @@ function TextEditor(props: {
         ) : null}
       </View>
     </View>
-  );
-}
-
-
-/** What each agent of the stream cost; an agent that reports no cost shows "—", never $0. */
-export function StreamUsage({ name, theme }: { name: string; theme: PluginTheme }) {
-  const styles = useMemo(() => makeStyles(theme), [theme]);
-  const { t, locale } = useTranslation(messages);
-  const read = useRpc(streamUsageRpc);
-  const usage = useQuery({ queryKey: ["streams", "usage", name], queryFn: () => read({ name }) });
-  return (
-    <SettingsSection title={t("usage.title")} info={t("usage.info")}>
-      {usage.error ? <Text style={styles.error}>{t("usage.error", { message: usage.error.message })}</Text> : null}
-      {usage.isPending ? <Text style={styles.hint}>{t("loading")}</Text> : null}
-      {usage.data ? (
-        <View>
-          <View style={styles.usageRow}>
-            <Text style={[styles.usageTitle, { fontWeight: "600" }]}>{t("usage.total")}</Text>
-            <Text style={[styles.usageCost, { fontWeight: "600" }]}>{formatUsd(usage.data.totalUsd, locale)}</Text>
-          </View>
-          {usage.data.unknown > 0 ? <Text style={styles.hint}>{t("usage.unknown", { count: usage.data.unknown })}</Text> : null}
-          {usage.data.rows.map((row) => (
-            <View key={row.id} style={styles.usageRow}>
-              <Text style={styles.usageTitle} numberOfLines={1}>
-                {row.role === "coordinator" ? t("coordinator") : (row.title ?? t("usage.untitled"))}
-                {row.archived ? ` · ${t("usage.archived")}` : ""}
-              </Text>
-              <Text style={styles.usageCost}>{formatUsd(row.costUsd, locale)}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-    </SettingsSection>
   );
 }
 

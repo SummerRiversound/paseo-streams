@@ -19,6 +19,11 @@ export function formatUsd(usd: number | null, locale: string): string {
   return numberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usd);
 }
 
+/** A part of a whole (0.42) as a whole percentage the app language's way ("42%", "42 %"). */
+export function formatPercent(part: number, locale: string): string {
+  return numberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(part);
+}
+
 /** The keys that press the dialog's filled button: ⌘↩ on Apple devices, Ctrl+Enter elsewhere. */
 export function draftShortcutKeys(os: string, userAgent: string): string {
   if (os === "ios" || os === "macos") return "⌘↩";

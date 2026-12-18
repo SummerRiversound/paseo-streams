@@ -43,7 +43,7 @@ function makeListStyles(theme: PluginTheme) {
   };
 }
 
-function useListStyles(theme: PluginTheme) {
+export function useListStyles(theme: PluginTheme) {
   return useMemo(() => makeListStyles(theme), [theme]);
 }
 
@@ -56,16 +56,17 @@ export function useAgo(): (iso: string) => string {
   };
 }
 
-/** A section's 13px title with a count chip and an optional text button at the right ("See all"). */
+/** A section's 13px title with a count chip and, at the right, an optional text button ("See all") or plain note ("By cost"). */
 export function SectionHeader(props: {
   title: string;
   count?: number;
+  note?: string;
   action?: { label: string; accessibilityLabel?: string; onPress: () => void };
   /** The first section of a view sits at the top, without the 24px gap above it. */
   first?: boolean;
   theme: PluginTheme;
 }) {
-  const { title, count, action, first, theme } = props;
+  const { title, count, note, action, first, theme } = props;
   const styles = useListStyles(theme);
   return (
     <View style={[styles.section, first && { marginTop: 0 }]}>
@@ -77,6 +78,11 @@ export function SectionHeader(props: {
           <Text style={styles.chipText}>{count}</Text>
         </View>
       )}
+      {note ? (
+        <Text style={[styles.action, styles.actionText]} numberOfLines={1}>
+          {note}
+        </Text>
+      ) : null}
       {action ? (
         <Press
           accessibilityRole="button"
