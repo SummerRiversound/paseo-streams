@@ -1134,6 +1134,8 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
     useEffect(() => setPicked({ stream: liveStream?.name ?? null, thread: thread ?? null }), [liveStream?.name, thread]);
     useEffect(() => () => setPicked({ stream: null, thread: null }), []);
     const noStreams = Boolean(query.data) && live.length === 0;
+    // With no live stream and nothing chosen from the archive, the preview explains how to start.
+    const welcome = noStreams && pane === "empty";
 
     const openStream: OpenStream = (stream) => {
       if (!stream.workspaceId || !stream.coordinatorId) return;
@@ -1229,8 +1231,8 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
           </Press>
         ) : null}
         {/* While the list loads, the left column says so; the right stays blank rather than "Pick a stream". */}
-        {noStreams ? <Welcome theme={theme} styles={styles} onNew={openNew} /> : null}
-        {query.data && !noStreams && (pane === "empty" || (pane === "archived" && !archivedStream) || ((pane === "live" || pane === "stopped") && !liveStream)) ? (
+        {welcome ? <Welcome theme={theme} styles={styles} onNew={openNew} /> : null}
+        {query.data && !welcome && (pane === "empty" || (pane === "archived" && !archivedStream) || ((pane === "live" || pane === "stopped") && !liveStream)) ? (
           <View style={styles.empty}>
             <Text style={[styles.body, { fontSize: 15 }]}>{t("preview.pickTitle")}</Text>
             <Text style={[styles.note, { textAlign: "center" }]}>{t("preview.pickBody")}</Text>
