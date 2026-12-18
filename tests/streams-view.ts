@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   avatarIndex,
+  avatarPalette,
   initialOf,
+  listFolds,
   paneFor,
   selectParams,
   selectionFor,
@@ -57,6 +59,16 @@ test("a stream's avatar colour is the same every time and in range", () => {
   assert.ok(spread.size > 1);
 });
 
+test("a stream's avatar never takes a status colour, so a healthy stream does not look stopped or waiting", () => {
+  const colors = {
+    accent: "accent", accentForeground: "on-accent", foreground: "fg", foregroundMuted: "muted", surface0: "s0", surface2: "s2",
+    statusSuccess: "success", statusWarning: "warning", statusDanger: "danger",
+  };
+  for (const { bg, fg } of avatarPalette(colors)) {
+    for (const status of ["success", "warning", "danger"]) assert.ok(bg !== status && fg !== status);
+  }
+});
+
 test("the avatar shows the title's first character, upper-cased", () => {
   assert.equal(initialOf("checkout speed"), "C");
   assert.equal(initialOf("  스토어프론트"), "스");
@@ -96,7 +108,19 @@ test("a side button opens its pane beside the chat, and pressing it again closes
 
 test("beside a chat the tab bar keeps only what cannot open beside it", () => {
   assert.deepEqual(visibleTabs(true), ["chat", "usage", "settings"]);
-  assert.deepEqual(visibleTabs(false), ["summary", "threads", "artifacts", "usage", "settings"]);
+  assert.deepEqual(visibleTabs(false), ["summary", "inbox", "threads", "artifacts", "usage", "settings"]);
+});
+
+test("a stream with no chat beside it, as on a phone or with a stopped coordinator, still has its own Inbox tab", () => {
+  assert.ok(visibleTabs(false).includes("inbox"));
+  assert.equal(tabFromParam("inbox"), "inbox");
+});
+
+test("the stream list folds to initials only when a pane beside the chat would squeeze the chat", () => {
+  assert.equal(listFolds(1000, false), false);
+  assert.equal(listFolds(1000, true), true);
+  assert.equal(listFolds(1600, true), false);
+  assert.equal(listFolds(0, true), false);
 });
 
 test("params that select a stream and a thread open that thread on the Chat tab", () => {

@@ -36,7 +36,7 @@ import { useStreamThreads } from "./stream-threads";
 import { EmbeddedChat, SIDEBAR_VIEW, goToStream, openInbox, openThread, showStream } from "./navigate";
 import { Mark, ResolveButton, makeStyles as makeSidebarStyles } from "./sidebar-rows";
 import { setPicked } from "./selection";
-import { AllStreamsInbox, InboxCards } from "./inbox";
+import { AllStreamsInbox, InboxCards, useInbox } from "./inbox";
 import { Press } from "./motion";
 import { NewStreamDialog } from "./new-stream-dialog";
 import { BringInPicker } from "./bring-in";
@@ -45,13 +45,18 @@ import { ThreadGroups } from "./threads";
 import { StreamSettings, StreamUsage } from "./stream-settings";
 import {
   type Confirm,
+  LIST_WIDTH,
+  RAIL_WIDTH,
   SIDES,
+  SIDE_WIDTH,
   type Selection,
   type Side,
   TABS,
   type Tab,
   avatarIndex,
+  avatarPalette,
   initialOf,
+  listFolds,
   paneFor,
   selectionFor,
   selectionFromParams,
@@ -59,6 +64,7 @@ import {
   toggleSide,
   visibleTabs,
 } from "./streams-view";
+import { formatUsd } from "./format";
 import { type Translate, messages } from "./i18n";
 
 type Styles = ReturnType<typeof makeStyles>;
@@ -79,7 +85,12 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
   return {
     screen: { flex: 1, flexDirection: "row" as const, backgroundColor: c.surface0 },
     // A web ScrollView grows by default (flexGrow 1), which split the spare width with the preview.
-    left: compact ? { flex: 1 } : { width: 320, flexGrow: 0, flexShrink: 0, borderRightWidth: 1, borderRightColor: c.border },
+    left: compact ? { flex: 1 } : { width: LIST_WIDTH, flexGrow: 0, flexShrink: 0, borderRightWidth: 1, borderRightColor: c.border },
+    // The list folded to initials while a pane beside the chat needs the width.
+    rail: { width: RAIL_WIDTH, flexGrow: 0, flexShrink: 0, borderRightWidth: 1, borderRightColor: c.border },
+    railBody: { paddingVertical: 20, alignItems: "center" as const, gap: 4 },
+    railRow: { width: 40, height: 40, borderRadius: 7, alignItems: "center" as const, justifyContent: "center" as const },
+    railDot: { position: "absolute" as const, top: 6, right: 6, width: 7, height: 7, borderRadius: 4, backgroundColor: c.statusWarning },
     leftBody: { paddingVertical: 20, paddingHorizontal: 12, gap: 2 },
     leftTop: {
       flexDirection: "row" as const,
@@ -93,15 +104,15 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     rightBody: { paddingVertical: 22, paddingHorizontal: compact ? 16 : 32, gap: 12, flexGrow: 1 },
     chatRow: { flex: 1, minHeight: 320, flexDirection: "row" as const, gap: 12 },
     chat: { flex: 1, minWidth: 0, borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" as const },
-    side: { width: 360, flexGrow: 0, flexShrink: 0, borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" as const },
+    side: { width: SIDE_WIDTH, flexGrow: 0, flexShrink: 0, borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" as const },
     wide: { flex: 1, minHeight: 320, borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" as const },
     sideHead: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, minHeight: 40, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: c.border },
     sideHeadButton: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, minHeight: 30, paddingHorizontal: 6, borderRadius: 6 },
     sideTitle: { color: c.foreground, fontSize: 13, fontWeight: "600" as const },
     sideScroll: { flex: 1 },
     sideBody: { padding: 14, gap: 12 },
-    sideButtons: { flexDirection: "row" as const, gap: 4, marginLeft: "auto" as const, alignItems: "center" as const },
-    sideButton: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, minHeight: 30, paddingHorizontal: 8, borderRadius: 6 },
+    sideButtons: { flexDirection: "row" as const, gap: 4, marginLeft: "auto" as const, alignItems: "center" as const, flexShrink: 0 },
+    sideButton: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, minHeight: 30, minWidth: 30, justifyContent: "center" as const, paddingHorizontal: 8, borderRadius: 6 },
     sideButtonOn: { backgroundColor: c.surface2 },
     row: { flexDirection: "row" as const, alignItems: "center" as const, gap: 10, padding: 8, borderRadius: 7, minHeight: 44 },
     rowHover: { backgroundColor: c.surface1 },
@@ -112,6 +123,8 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     rowTitle: { color: c.foreground, fontSize: 14 },
     rowSub: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, overflow: "hidden" as const },
     muted: { color: c.foregroundMuted, fontSize: 12 },
+    // Shrinks so numberOfLines can end it with "…" instead of cutting a word off.
+    rowSubText: { color: c.foregroundMuted, fontSize: 12, flexShrink: 1, minWidth: 0 },
     section: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, paddingHorizontal: 6, paddingTop: 14, paddingBottom: 6 },
     sectionText: { color: c.foregroundMuted, fontSize: 13 },
     top: { flexDirection: compact ? ("column" as const) : ("row" as const), justifyContent: "space-between" as const, gap: 12, zIndex: 10 },
@@ -127,7 +140,8 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     menu: {
       position: "absolute" as const,
       top: 36,
-      right: 0,
+      // On a phone the ⋯ button sits at the left under the title, so the menu opens to its right.
+      ...(compact ? { left: 0 } : { right: 0 }),
       minWidth: 220,
       paddingVertical: 4,
       borderRadius: 8,
@@ -140,8 +154,12 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     // Web: covers the whole window so a click anywhere outside closes the menu. Native has no
     // fixed position; there it covers the menu's parent.
     menuBackdrop: { position: (Platform.OS === "web" ? "fixed" : "absolute") as "absolute", top: 0, right: 0, bottom: 0, left: 0 },
-    tabs: { flexDirection: "row" as const, gap: 20, borderBottomWidth: 1, borderBottomColor: c.border, marginTop: 6 },
-    tab: { paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: "transparent", marginBottom: -1 },
+    tabs: { flexDirection: "row" as const, alignItems: "center" as const, gap: 20, borderBottomWidth: 1, borderBottomColor: c.border, marginTop: 6 },
+    tabGroup: { flexDirection: "row" as const, gap: 20 },
+    // The tab row scrolls sideways and clips what it holds, so the row itself reaches 1px down over the
+    // bar's border and the selected tab's underline still covers that border.
+    tabScroll: { flexGrow: 1, flexShrink: 1, marginBottom: -1 },
+    tab: { paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: "transparent" },
     tabOn: { borderBottomColor: c.foreground },
     tabText: { color: c.foregroundMuted, fontSize: 13 },
     tabTextOn: { color: c.foreground },
@@ -155,6 +173,8 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
       borderColor: c.border,
       backgroundColor: c.surface1,
     },
+    // Beside the chat the pane is too narrow for four tiles in a row, so they go two by two.
+    metricNarrow: { flexBasis: "40%" as const },
     metricValue: { color: c.foreground, fontSize: 20, fontWeight: "600" as const, marginTop: 2 },
     callout: { gap: 6, padding: 14, borderRadius: 8, borderWidth: 1, backgroundColor: c.surface1, alignItems: "flex-start" as const },
     calloutLabel: { fontSize: 12, fontWeight: "600" as const },
@@ -162,6 +182,24 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     note: { color: c.foregroundMuted, fontSize: 13 },
     error: { color: c.statusDanger, fontSize: 13 },
     empty: { flex: 1, alignItems: "center" as const, justifyContent: "center" as const, gap: 8, minHeight: 320 },
+    welcome: { ...(compact ? { paddingHorizontal: 6 } : { flex: 1 }), alignItems: "center" as const, justifyContent: "center" as const, gap: 12, paddingVertical: 32 },
+    welcomeMark: { width: 44, height: 44, borderRadius: 10, backgroundColor: c.surface2, alignItems: "center" as const, justifyContent: "center" as const },
+    welcomeTitle: { color: c.foreground, fontSize: 17, fontWeight: "600" as const, textAlign: "center" as const },
+    welcomeBody: { color: c.foregroundMuted, fontSize: 13, lineHeight: 19, textAlign: "center" as const, maxWidth: 440 },
+    welcomeExamples: { alignSelf: "stretch" as const, alignItems: "center" as const, gap: 8, marginTop: 8 },
+    example: {
+      width: "100%" as const,
+      maxWidth: 440,
+      flexDirection: "row" as const,
+      alignItems: "flex-start" as const,
+      gap: 8,
+      padding: 12,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface1,
+    },
+    exampleText: { flex: 1, color: c.foreground, fontSize: 13, lineHeight: 18 },
     facts: { borderRadius: 8, borderWidth: 1, borderColor: c.border },
     fact: { paddingVertical: 8, paddingHorizontal: 12, color: c.foreground, fontSize: 13 },
     factLine: { borderTopWidth: 1, borderTopColor: c.border },
@@ -176,7 +214,6 @@ const ago = (t: Translate, iso: string) => {
   const age = agoParts(Date.now() - Date.parse(iso));
   return t(`age.${age.unit}`, { n: age.n });
 };
-const dollars = (usd: number | null) => (usd === null ? "—" : `$${usd.toFixed(2)}`);
 
 /**
  * Whether the stream's coordinator is gone or archived, read from the daemon: the app's agent list
@@ -248,13 +285,7 @@ function useStreamsChanged(onStreamsChanged: () => void) {
 /** A small rounded square with the stream's initial, its colour fixed by the folder name. */
 function Avatar({ name, title, theme, styles, muted }: { name: string; title: string; theme: PluginTheme; styles: Styles; muted?: boolean }) {
   const c = theme.colors;
-  const palette = [
-    { bg: c.statusSuccess, fg: c.surface0 },
-    { bg: c.statusWarning, fg: c.surface0 },
-    { bg: c.accent, fg: c.accentForeground },
-    { bg: c.foregroundMuted, fg: c.surface0 },
-    { bg: c.statusDanger, fg: c.accentForeground },
-  ];
+  const palette = avatarPalette(c);
   const colour = muted ? { bg: c.surface2, fg: c.foregroundMuted } : palette[avatarIndex(name, palette.length)];
   return (
     <View style={[styles.avatar, { backgroundColor: colour.bg }]}>
@@ -329,13 +360,65 @@ function StreamRow(props: {
           {stopped ? <WorkspaceRowBadge icon="CircleStop" label={t("screen.coordinatorStopped")} tone="danger" /> : null}
           {stream.pausedAt ? <WorkspaceRowBadge icon="Pause" label={t("pause.badge")} tone="warning" /> : null}
           {activity.waiting ? <WorkspaceRowBadge label={t("list.needsReply", { count: activity.waiting })} tone="warning" /> : null}
-          <Text style={styles.muted} numberOfLines={1}>
+          <Text style={styles.rowSubText} numberOfLines={1}>
             {counts.length ? counts.join(" · ") : stopped ? "" : t("screen.noThreads")}
           </Text>
         </>
       }
       time={activity.last ? ago(t, activity.last) : null}
     />
+  );
+}
+
+/** A stream in the folded list: its initial, a dot while something waits on you, its name for screen readers. */
+function RailRow(props: { stream: StreamRecord; selected: boolean; theme: PluginTheme; styles: Styles; onSelect: () => void }) {
+  const { stream, selected, theme, styles, onSelect } = props;
+  const { t } = useTranslation(messages);
+  const activity = useStreamActivity(stream);
+  const title = streamTitle(stream);
+  return (
+    <Press
+      accessibilityRole="button"
+      accessibilityLabel={t("list.select", { name: title })}
+      accessibilityState={{ selected }}
+      style={[styles.railRow, selected && styles.rowSelected]}
+      hoverStyle={selected ? undefined : styles.rowHover}
+      onPress={onSelect}
+    >
+      <Avatar name={stream.name} title={title} theme={theme} styles={styles} />
+      {activity.waiting ? <View style={styles.railDot} /> : null}
+    </Press>
+  );
+}
+
+/**
+ * What the Streams screen shows before there is any stream: what a stream is, New stream, and two
+ * example prompts that open New stream already filled in.
+ */
+function Welcome({ theme, styles, onNew }: { theme: PluginTheme; styles: Styles; onNew: (prompt?: string) => void }) {
+  const { t } = useTranslation(messages);
+  const examples = [t("welcome.example1"), t("welcome.example2")];
+  return (
+    <View style={styles.welcome}>
+      <View style={styles.welcomeMark}>
+        <Icon name="Waves" size={22} color={theme.colors.foreground} />
+      </View>
+      <Text style={styles.welcomeTitle}>{t("welcome.title")}</Text>
+      <Text style={styles.welcomeBody}>{t("welcome.body")}</Text>
+      <Press accessibilityRole="button" style={styles.filled} onPress={() => onNew()}>
+        <Icon name="Plus" size={14} color={theme.colors.accentForeground} />
+        <Text style={styles.filledText}>{t("newStream")}</Text>
+      </Press>
+      <View style={styles.welcomeExamples}>
+        <Text style={styles.muted}>{t("welcome.examples")}</Text>
+        {examples.map((example) => (
+          <Press key={example} accessibilityRole="button" style={styles.example} hoverStyle={styles.rowHover} pressScale={0.99} onPress={() => onNew(example)}>
+            <Icon name="CornerDownRight" size={14} color={theme.colors.foregroundMuted} />
+            <Text style={styles.exampleText}>{example}</Text>
+          </Press>
+        ))}
+      </View>
+    </View>
   );
 }
 
@@ -377,7 +460,7 @@ function ArchivedSection(props: {
                 title={title}
                 muted
                 sub={
-                  <Text style={styles.muted} numberOfLines={1}>
+                  <Text style={styles.rowSubText} numberOfLines={1}>
                     {stream.goal}
                   </Text>
                 }
@@ -390,14 +473,34 @@ function ArchivedSection(props: {
   );
 }
 
-/** The "⋯" menu beside Open. */
+/**
+ * The "⋯" menu beside Open. On the web it drops down under the button, over a backdrop that covers
+ * the window; native apps have no fixed position for that backdrop, so there it opens as a sheet.
+ */
 function MoreMenu(props: { title: string; items: { icon: string; label: string; onPress: () => void }[]; theme: PluginTheme; styles: Styles }) {
   const { title, items, theme, styles } = props;
   const { t } = useTranslation(messages);
   const [open, setOpen] = useState(false);
+  const rows = items.map((item) => (
+    <Press
+      key={item.label}
+      accessibilityRole="menuitem"
+      style={styles.menuItem}
+      hoverStyle={styles.rowSelected}
+      pressScale={1}
+      onPress={() => {
+        setOpen(false);
+        item.onPress();
+      }}
+    >
+      <Icon name={item.icon} size={14} color={theme.colors.foregroundMuted} />
+      <Text style={styles.menuText}>{item.label}</Text>
+    </Press>
+  ));
+  const sheet = Platform.OS !== "web";
   return (
     <View style={{ zIndex: 10 }}>
-      {open ? (
+      {open && !sheet ? (
         <Pressable accessibilityLabel={t("preview.closeMenu")} style={styles.menuBackdrop} onPress={() => setOpen(false)} />
       ) : null}
       <Press
@@ -409,25 +512,17 @@ function MoreMenu(props: { title: string; items: { icon: string; label: string; 
       >
         <Icon name="Ellipsis" size={16} color={theme.colors.foreground} />
       </Press>
-      {open ? (
+      {open && !sheet ? (
         <View style={styles.menu} accessibilityRole="menu">
-          {items.map((item) => (
-            <Press
-              key={item.label}
-              accessibilityRole="menuitem"
-              style={styles.menuItem}
-              hoverStyle={styles.rowSelected}
-              pressScale={1}
-              onPress={() => {
-                setOpen(false);
-                item.onPress();
-              }}
-            >
-              <Icon name={item.icon} size={14} color={theme.colors.foregroundMuted} />
-              <Text style={styles.menuText}>{item.label}</Text>
-            </Press>
-          ))}
+          {rows}
         </View>
+      ) : null}
+      {sheet ? (
+        <Modal title={title} open={open} onOpenChange={setOpen}>
+          <Modal.Content>
+            <View accessibilityRole="menu">{rows}</View>
+          </Modal.Content>
+        </Modal>
       ) : null}
     </View>
   );
@@ -497,9 +592,9 @@ function ThreadHeader(props: {
   );
 }
 
-function Metric({ label, value, color, styles }: { label: string; value: string; color?: string; styles: Styles }) {
+function Metric({ label, value, color, narrow, styles }: { label: string; value: string; color?: string; narrow: boolean; styles: Styles }) {
   return (
-    <View style={styles.metric}>
+    <View style={[styles.metric, narrow && styles.metricNarrow]}>
       <Text style={styles.muted}>{label}</Text>
       <Text style={[styles.metricValue, color ? { color } : null]} numberOfLines={1}>
         {value}
@@ -535,10 +630,17 @@ function LivePreview(props: {
   styles: Styles;
 }) {
   const { client, stream, stopped, tab, onTab, side, onSide, wide, onWide, onConfirm, onBringIn, onOpen, thread, onThread, onStreamsChanged, navigation, theme, compact, styles } = props;
-  const { t } = useTranslation(messages);
+  const { t, locale } = useTranslation(messages);
   const toast = useToast();
   const changed = useStreamsChanged(onStreamsChanged);
   const activity = useStreamActivity(stream);
+  const waitingOnYou = useInbox(stream.name).items.length;
+  // The tab bar's width, the tabs' width and the side buttons' width with their names; the buttons
+  // drop their names (keeping their icons and accessibility labels) when the names do not fit.
+  const [barWidth, setBarWidth] = useState(0);
+  const [tabsWidth, setTabsWidth] = useState(0);
+  const [namedWidth, setNamedWidth] = useState(0);
+  const iconsOnly = barWidth > 0 && namedWidth > 0 && tabsWidth + 20 + namedWidth > barWidth;
   const files = useStreamFiles(stream.name);
   const readUsage = useRpc(streamUsageRpc);
   const usage = useQuery({ queryKey: ["streams", "usage", stream.name], queryFn: () => readUsage({ name: stream.name }) });
@@ -585,15 +687,20 @@ function LivePreview(props: {
   const paused = Boolean(stream.pausedAt);
   const artifacts = files.data?.artifacts ?? [];
   const sideLabel = (name: Side) => (name === "inbox" ? t("inbox.tab") : name === "threads" ? t("threads") : name === "artifacts" ? t("artifacts") : t("tab.summary"));
+  const inboxLabel = waitingOnYou ? t("inbox.tabCount", { count: waitingOnYou }) : t("inbox.tab");
+  // What a side button shows: the Inbox carries how many items wait on you, as the Overview pane's tab does.
+  const sideText = (name: Side) => (name === "inbox" ? inboxLabel : sideLabel(name));
   const tabLabel = (name: Tab) =>
     name === "threads"
       ? t("tab.threads", { count: activity.total })
       : name === "artifacts"
         ? t("tab.artifacts", { count: artifacts.length })
-        : t(`tab.${name}`);
+        : name === "inbox"
+          ? inboxLabel
+          : t(`tab.${name}`);
 
-  // One body per tab, shared by the tab itself and the pane beside the chat.
-  const content = (name: Tab | Side) => {
+  // One body per tab, shared by the tab itself and the pane beside the chat (`beside`, which is narrow).
+  const content = (name: Tab | Side, beside = false) => {
     switch (name) {
       case "summary":
         return (
@@ -603,17 +710,25 @@ function LivePreview(props: {
                 label={t("preview.needsReply")}
                 value={String(activity.waiting)}
                 color={activity.waiting ? theme.colors.statusWarning : undefined}
+                narrow={beside}
                 styles={styles}
               />
-              <Metric label={t("group.working")} value={String(activity.working)} styles={styles} />
-              <Metric label={t("preview.cost")} value={usage.data ? dollars(usage.data.totalUsd) : usage.isPending ? "…" : "—"} styles={styles} />
+              <Metric label={t("group.working")} value={String(activity.working)} narrow={beside} styles={styles} />
+              <Metric
+                label={t("preview.cost")}
+                value={usage.data ? formatUsd(usage.data.totalUsd, locale) : usage.isPending ? "…" : "—"}
+                narrow={beside}
+                styles={styles}
+              />
               <Metric
                 label={t("preview.lastActivity")}
                 value={activity.last ? t("screen.lastActivity", { age: ago(t, activity.last) }) : "—"}
+                narrow={beside}
                 styles={styles}
               />
             </View>
             <AllStreamsInbox
+              current={{ stream: stream.name, title }}
               theme={theme}
               onSelect={(item) => openInbox(client, navigation, { workspaceId: item.coordinatorWorkspaceId, coordinatorId: item.coordinatorId, item: item.id })}
               onOpenAgent={(item) =>
@@ -679,6 +794,19 @@ function LivePreview(props: {
     }
   };
 
+  const tabButtons = tabs.map((name) => (
+    <Press
+      key={name}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: shown === name }}
+      style={[styles.tab, shown === name && styles.tabOn]}
+      pressScale={1}
+      onPress={() => onTab(name)}
+    >
+      <Text style={[styles.tabText, shown === name && styles.tabTextOn]}>{tabLabel(name)}</Text>
+    </Press>
+  ));
+
   return (
     <>
       <Header title={title} sub={[stream.goal, ...repoNames(stream.repos)].filter(Boolean).join(" · ")} styles={styles}>
@@ -739,24 +867,28 @@ function LivePreview(props: {
         </View>
       ) : null}
 
-      <View style={styles.tabs} accessibilityRole="tablist">
-        {tabs.map((name) => (
-          <Press
-            key={name}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: shown === name }}
-            style={[styles.tab, shown === name && styles.tabOn]}
-            pressScale={1}
-            onPress={() => onTab(name)}
-          >
-            <Text style={[styles.tabText, shown === name && styles.tabTextOn]}>{tabLabel(name)}</Text>
-          </Press>
-        ))}
+      <View style={styles.tabs} accessibilityRole="tablist" onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}>
+        {/* A phone or a narrow window has no room for every tab, so the row scrolls sideways rather than cutting the rest off. */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.tabScroll}
+          contentContainerStyle={styles.tabGroup}
+          onContentSizeChange={(width) => setTabsWidth(width)}
+        >
+          {tabButtons}
+        </ScrollView>
         {shown === "chat" && !compact ? (
-          <View style={styles.sideButtons}>
+          <View
+            style={styles.sideButtons}
+            onLayout={(event) => {
+              if (!iconsOnly) setNamedWidth(event.nativeEvent.layout.width);
+            }}
+          >
             {SIDES.map((name) => {
               const label = sideLabel(name);
               const on = side === name;
+              const colour = on ? theme.colors.foreground : name === "inbox" && waitingOnYou ? theme.colors.statusWarning : theme.colors.foregroundMuted;
               return (
                 <Press
                   key={name}
@@ -766,8 +898,12 @@ function LivePreview(props: {
                   style={[styles.sideButton, on && styles.sideButtonOn]}
                   onPress={() => onSide(toggleSide(side, name))}
                 >
-                  <Icon name={SIDE_ICONS[name]} size={14} color={on ? theme.colors.foreground : theme.colors.foregroundMuted} />
-                  <Text style={[styles.tabText, on && styles.tabTextOn]}>{label}</Text>
+                  <Icon name={SIDE_ICONS[name]} size={14} color={colour} />
+                  {iconsOnly ? (
+                    name === "inbox" && waitingOnYou ? <Text style={[styles.tabText, { color: colour }]}>{waitingOnYou}</Text> : null
+                  ) : (
+                    <Text style={[styles.tabText, on && styles.tabTextOn]}>{sideText(name)}</Text>
+                  )}
                 </Press>
               );
             })}
@@ -830,7 +966,7 @@ function LivePreview(props: {
                   </Press>
                 </View>
                 <ScrollView style={styles.sideScroll} contentContainerStyle={styles.sideBody}>
-                  {content(side)}
+                  {content(side, true)}
                 </ScrollView>
               </View>
             ) : null}
@@ -964,6 +1100,12 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
     const toast = useToast();
     const changed = useStreamsChanged(onStreamsChanged);
     const [dialogOpen, setDialogOpen] = useState(false);
+    const [dialogPrompt, setDialogPrompt] = useState("");
+    const openNew = (prompt = "") => {
+      setDialogPrompt(prompt);
+      setDialogOpen(true);
+    };
+    const [screenWidth, setScreenWidth] = useState(0);
     const [chosen, setChosen] = useState<Selection | null>(null);
     const [tab, setTab] = useState<Tab>("chat");
     // What shows beside the chat stays open while you move between streams.
@@ -992,6 +1134,9 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
     const thread = selection?.kind === "live" ? selection.thread : undefined;
     useEffect(() => setPicked({ stream: liveStream?.name ?? null, thread: thread ?? null }), [liveStream?.name, thread]);
     useEffect(() => () => setPicked({ stream: null, thread: null }), []);
+    const noStreams = Boolean(query.data) && live.length === 0;
+    // With no live stream and nothing chosen from the archive, the preview explains how to start.
+    const welcome = noStreams && pane === "empty";
 
     const openStream: OpenStream = (stream) => {
       if (!stream.workspaceId || !stream.coordinatorId) return;
@@ -1023,11 +1168,12 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
       <ScrollView style={styles.left} contentContainerStyle={styles.leftBody}>
         <View style={styles.leftTop}>
           <Text style={styles.leftTitle}>{t("streams")}</Text>
-          <Press accessibilityRole="button" accessibilityLabel={t("newStream")} style={styles.filled} onPress={() => setDialogOpen(true)}>
+          <Press accessibilityRole="button" accessibilityLabel={t("newStream")} style={styles.filled} onPress={() => openNew()}>
             <Icon name="Plus" size={14} color={theme.colors.accentForeground} />
-            {compact ? null : <Text style={styles.filledText}>{t("newStream")}</Text>}
+            {compact && !noStreams ? null : <Text style={styles.filledText}>{t("newStream")}</Text>}
           </Press>
         </View>
+        {compact && noStreams ? <Welcome theme={theme} styles={styles} onNew={openNew} /> : null}
         {query.isPending ? <Text style={[styles.note, { paddingHorizontal: 6 }]}>{t("screen.loadingStreams")}</Text> : null}
         {query.error ? <Text style={[styles.error, { paddingHorizontal: 6 }]}>{t("screen.readError", { message: query.error.message })}</Text> : null}
         {live.map((stream) => (
@@ -1056,6 +1202,25 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
 
     // The chat scrolls itself and fills the space under the tabs, so it sits in a box that does not scroll.
     const chatShown = tab === "chat" && Boolean(EmbeddedChat) && pane === "live" && Boolean(liveStream?.workspaceId && liveStream?.coordinatorId);
+    // A pane beside the chat on a narrow screen folds the list to initials, so the chat keeps its width.
+    const folded = !compact && chatShown && side !== null && !wide && listFolds(screenWidth, true);
+    const rail = (
+      <ScrollView style={styles.rail} contentContainerStyle={styles.railBody}>
+        <Press accessibilityRole="button" accessibilityLabel={t("newStream")} style={[styles.filled, { paddingHorizontal: 0, width: 32, marginBottom: 8 }]} onPress={() => openNew()}>
+          <Icon name="Plus" size={14} color={theme.colors.accentForeground} />
+        </Press>
+        {live.map((stream) => (
+          <RailRow
+            key={stream.name}
+            stream={stream}
+            selected={selection?.kind === "live" && selection.name === stream.name}
+            theme={theme}
+            styles={styles}
+            onSelect={() => select({ kind: "live", name: stream.name })}
+          />
+        ))}
+      </ScrollView>
+    );
     const RightBox = chatShown ? View : ScrollView;
     const rightBox = chatShown ? { style: [styles.right, styles.rightBody] } : { style: styles.right, contentContainerStyle: styles.rightBody };
     const rightPane = (
@@ -1067,7 +1232,8 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
           </Press>
         ) : null}
         {/* While the list loads, the left column says so; the right stays blank rather than "Pick a stream". */}
-        {query.data && (pane === "empty" || (pane === "archived" && !archivedStream) || ((pane === "live" || pane === "stopped") && !liveStream)) ? (
+        {welcome ? <Welcome theme={theme} styles={styles} onNew={openNew} /> : null}
+        {query.data && !welcome && (pane === "empty" || (pane === "archived" && !archivedStream) || ((pane === "live" || pane === "stopped") && !liveStream)) ? (
           <View style={styles.empty}>
             <Text style={[styles.body, { fontSize: 15 }]}>{t("preview.pickTitle")}</Text>
             <Text style={[styles.note, { textAlign: "center" }]}>{t("preview.pickBody")}</Text>
@@ -1119,10 +1285,10 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
     const confirmTarget = liveStream ? { name: liveStream.name } : archivedStream ? { folder: archivedStream.folder } : null;
     const confirmTitle = liveStream ? streamTitle(liveStream) : archivedStream ? streamTitle(archivedStream) : "";
     return (
-      <View style={styles.screen}>
+      <View style={styles.screen} onLayout={(event) => setScreenWidth(event.nativeEvent.layout.width)}>
         {compact ? (previewing && selection ? rightPane : leftPane) : (
           <>
-            {listHidden ? null : leftPane}
+            {listHidden ? null : folded ? rail : leftPane}
             {rightPane}
           </>
         )}
@@ -1157,6 +1323,7 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
           theme={theme}
           onCreated={openStream}
           onStreamsChanged={onStreamsChanged}
+          initialPrompt={dialogPrompt}
         />
       </View>
     );

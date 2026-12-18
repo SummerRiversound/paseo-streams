@@ -1,0 +1,28 @@
+/// <reference types="node" />
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { draftShortcutKeys, formatCount, formatUsd } from "../client/format";
+
+test("counts follow the app language, not the device's", () => {
+  assert.equal(formatCount(16000, "de"), "16.000");
+  assert.equal(formatCount(16000, "en"), "16,000");
+});
+
+test("costs are dollars written the app language's way, and a missing cost is a dash", () => {
+  assert.equal(formatUsd(2.3, "en"), "$2.30");
+  assert.match(formatUsd(2.3, "de"), /^2,30\s\$$/);
+  assert.equal(formatUsd(null, "en"), "—");
+});
+
+test("an unknown app language still formats numbers", () => {
+  assert.equal(formatCount(1234, "not a locale"), formatCount(1234, "en"));
+});
+
+test("the draft shortcut shows ⌘↩ on Apple devices and Ctrl+Enter elsewhere", () => {
+  assert.equal(draftShortcutKeys("ios", ""), "⌘↩");
+  assert.equal(draftShortcutKeys("macos", ""), "⌘↩");
+  assert.equal(draftShortcutKeys("web", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"), "⌘↩");
+  assert.equal(draftShortcutKeys("web", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"), "Ctrl+Enter");
+  assert.equal(draftShortcutKeys("web", "Mozilla/5.0 (X11; Linux x86_64)"), "Ctrl+Enter");
+  assert.equal(draftShortcutKeys("android", ""), "Ctrl+Enter");
+});

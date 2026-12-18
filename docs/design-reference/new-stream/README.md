@@ -1,6 +1,6 @@
 # New stream: one prompt, then edit the draft
 
-The reference mock is [index.html](index.html) (styles in [shared.css](shared.css)). The built dialog is section "2. 한 화면에서 아래로 펼쳐지기" plus the shared failure state at the bottom ("공통: 초안이 실패했을 때"). The dialog it replaces is shown in [assets/new-stream.png](../../../assets/new-stream.png). The mock's colours are Paseo's dark theme values; the code uses `theme.colors` tokens only.
+The reference mock is [index.html](index.html) (styles in [shared.css](shared.css)). The built dialog is section "2. 한 화면에서 아래로 펼쳐지기" plus the shared failure state at the bottom ("공통: 초안이 실패했을 때"). The dialog it replaces is shown in [before.png](before.png). The mock's colours are Paseo's dark theme values; the code uses `theme.colors` tokens only.
 
 ## Decisions
 

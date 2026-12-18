@@ -25,6 +25,7 @@ import {
 } from "../shared/rpc";
 import { INSTRUCTIONS_LIMIT, streamTitle } from "../shared/streams";
 import { BringInPicker } from "./bring-in";
+import { formatCount, formatUsd } from "./format";
 import { Press } from "./motion";
 import { messages } from "./i18n";
 import { PickerBody, PickerButtons, pickerListHeight } from "./pickers";
@@ -105,7 +106,7 @@ function TextEditor(props: {
   onSave: (text: string) => void;
 }) {
   const { saved, limit, note, placeholder, placeholderTextColor, styles, saving, onSave } = props;
-  const { t } = useTranslation(messages);
+  const { t, locale } = useTranslation(messages);
   const [draft, setDraft] = useState(saved);
   useEffect(() => setDraft(saved), [saved]);
   const dirty = draft !== saved;
@@ -122,7 +123,7 @@ function TextEditor(props: {
       />
       <View style={styles.footer}>
         <Text style={[styles.count, tooLong && styles.over]}>
-          {note ? note(draft) : limit ? `${draft.length.toLocaleString()} / ${limit.toLocaleString()}` : ""}
+          {note ? note(draft) : limit ? `${formatCount(draft.length, locale)} / ${formatCount(limit, locale)}` : ""}
         </Text>
         {dirty ? (
           <>
@@ -145,12 +146,11 @@ function TextEditor(props: {
   );
 }
 
-const dollars = (usd: number | null) => (usd === null ? "—" : `$${usd.toFixed(2)}`);
 
 /** What each agent of the stream cost; an agent that reports no cost shows "—", never $0. */
 export function StreamUsage({ name, theme }: { name: string; theme: PluginTheme }) {
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const { t } = useTranslation(messages);
+  const { t, locale } = useTranslation(messages);
   const read = useRpc(streamUsageRpc);
   const usage = useQuery({ queryKey: ["streams", "usage", name], queryFn: () => read({ name }) });
   return (
@@ -161,7 +161,7 @@ export function StreamUsage({ name, theme }: { name: string; theme: PluginTheme 
         <View>
           <View style={styles.usageRow}>
             <Text style={[styles.usageTitle, { fontWeight: "600" }]}>{t("usage.total")}</Text>
-            <Text style={[styles.usageCost, { fontWeight: "600" }]}>{dollars(usage.data.totalUsd)}</Text>
+            <Text style={[styles.usageCost, { fontWeight: "600" }]}>{formatUsd(usage.data.totalUsd, locale)}</Text>
           </View>
           {usage.data.unknown > 0 ? <Text style={styles.hint}>{t("usage.unknown", { count: usage.data.unknown })}</Text> : null}
           {usage.data.rows.map((row) => (
@@ -170,7 +170,7 @@ export function StreamUsage({ name, theme }: { name: string; theme: PluginTheme 
                 {row.role === "coordinator" ? t("coordinator") : (row.title ?? t("usage.untitled"))}
                 {row.archived ? ` · ${t("usage.archived")}` : ""}
               </Text>
-              <Text style={styles.usageCost}>{dollars(row.costUsd)}</Text>
+              <Text style={styles.usageCost}>{formatUsd(row.costUsd, locale)}</Text>
             </View>
           ))}
         </View>
@@ -186,7 +186,7 @@ const MAX_REPOS = 20;
 /** A stream's name, goal, thread model, instructions, memory, repositories and advanced actions. */
 export function StreamSettings({ name, theme }: { name: string; theme: PluginTheme }) {
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const { t } = useTranslation(messages);
+  const { t, locale } = useTranslation(messages);
   const placeholderTextColor = theme.colors.foregroundMuted;
   const { height } = useWindowDimensions();
   const read = useRpc(streamReadRpc);
@@ -333,7 +333,7 @@ export function StreamSettings({ name, theme }: { name: string; theme: PluginThe
       >
         <TextEditor
           saved={memory ?? ""}
-          note={(text) => `${t("settings.memoryCount", { chars: text.length.toLocaleString() })} · ${t("settings.memoryNote")}`}
+          note={(text) => `${t("settings.memoryCount", { chars: formatCount(text.length, locale) })} · ${t("settings.memoryNote")}`}
           placeholder={t("settings.memoryPlaceholder")}
           placeholderTextColor={placeholderTextColor}
           styles={styles}

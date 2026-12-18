@@ -199,17 +199,21 @@ export function InboxCards(props: {
   );
 }
 
-/** Every stream's inbox in one list, items holding up the most threads first, with a stream filter. */
+/**
+ * Every stream's inbox in one list, items holding up the most threads first, with a stream filter.
+ * With a `current` stream the filter starts on it, so a stream's summary leads with its own items.
+ */
 export function AllStreamsInbox(props: {
+  current?: { stream: string; title: string };
   theme: PluginTheme;
   onSelect: (item: InboxItem) => void;
   onOpenAgent: (item: InboxItem) => void;
 }) {
-  const { theme, onSelect, onOpenAgent } = props;
+  const { current, theme, onSelect, onOpenAgent } = props;
   const { t } = useTranslation(messages);
   const { items, loading, error } = useInbox();
-  const [only, setOnly] = useState<string | null>(null);
-  const streams = inboxStreams(items);
+  const [only, setOnly] = useState<string | null>(current?.stream ?? null);
+  const streams = inboxStreams(items, current);
   const shown = only ? items.filter((item) => item.stream === only) : items;
   const c = theme.colors;
   const muted = { color: c.foregroundMuted, fontSize: 13 };
@@ -238,8 +242,9 @@ export function AllStreamsInbox(props: {
           {streams.map((entry) => chip(entry.stream, `${entry.title} ${entry.count}`, only === entry.stream, () => setOnly(entry.stream)))}
         </View>
       ) : null}
+      {shown.length === 0 ? <Text style={muted}>{t("inbox.empty")}</Text> : null}
       {shown.map((item) => (
-        <InboxCard key={item.id} item={item} theme={theme} onSelect={onSelect} onOpenAgent={onOpenAgent} withStream />
+        <InboxCard key={item.id} item={item} theme={theme} onSelect={onSelect} onOpenAgent={onOpenAgent} withStream={only === null} />
       ))}
     </View>
   );

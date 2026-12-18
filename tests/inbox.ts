@@ -201,3 +201,15 @@ test("the all-streams inbox offers each stream that has items once, in the order
     { stream: "a", title: "A", count: 1 },
   ]);
 });
+
+test("a stream's own inbox filter comes first and stays offered when that stream has nothing waiting", () => {
+  const item = (stream: string) => ({ stream, streamTitle: stream.toUpperCase() });
+  assert.deepEqual(inboxStreams([item("b"), item("a"), item("b")], { stream: "a", title: "A" }), [
+    { stream: "a", title: "A", count: 1 },
+    { stream: "b", title: "B", count: 2 },
+  ]);
+  assert.deepEqual(inboxStreams([item("b")], { stream: "c", title: "C" }), [
+    { stream: "c", title: "C", count: 0 },
+    { stream: "b", title: "B", count: 1 },
+  ]);
+});
