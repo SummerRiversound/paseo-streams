@@ -20,7 +20,7 @@
     "test": "tsx --test tests/*.ts"
   },
   "devDependencies": {
-    "@getpaseo/plugin": "0.21.3",
+    "@getpaseo/plugin": "0.21.6",
     "@tanstack/react-query": "^5.90.11",
     "@types/node": "^24.19.4",
     "@types/react": "~19.2.0",
