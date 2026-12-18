@@ -16,7 +16,7 @@ export function formatCount(n: number, locale: string): string {
 /** A cost in US dollars written the app language's way; a cost nobody reported is "—", never $0. */
 export function formatUsd(usd: number | null, locale: string): string {
   if (usd === null) return "—";
-  return numberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usd);
+  return numberFormat(locale, { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usd);
 }
 
 /** A part of a whole (0.42) as a whole percentage the app language's way ("42%", "42 %"). */

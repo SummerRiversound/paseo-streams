@@ -46,3 +46,8 @@ test("a share of the total is a whole percentage written the app language's way"
   assert.equal(formatPercent(0.426, "en"), "43%");
   assert.match(formatPercent(0.426, "de"), /^43\s%$/);
 });
+
+test("dollar amounts show a plain $ in every language, not US$", () => {
+  assert.equal(formatUsd(30.24, "ko"), "$30.24");
+  assert.equal(formatUsd(30.24, "zh-CN"), "$30.24");
+});
