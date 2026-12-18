@@ -93,6 +93,11 @@ export function threadEffortOptions(models: readonly ModelLike[], threadModel: s
   return [...(model?.thinkingOptions ?? [])];
 }
 
+/** The effort to keep with a newly picked thread model: one it does not offer would name an option create_agent rejects. */
+export function keptEffort(models: readonly ModelLike[], threadModel: string | null, effort: string | null): string | null {
+  return effort && threadEffortOptions(models, threadModel).some((option) => option.id === effort) ? effort : null;
+}
+
 /** The plugin tool a thread calls when it ends a turn on a question only the user can answer. */
 export const WAITING_TOOL = "stream_waiting_on_user";
 

@@ -12,6 +12,7 @@ import {
   visibleThreadNote,
   WAITING_TOOL,
   threadEffortOptions,
+  keptEffort,
   type AgentLike,
   type StreamFiles,
 } from "../shared/streams";
@@ -264,6 +265,17 @@ test("thread efforts come from the thread model, or from the default model when 
   assert.deepEqual(threadEffortOptions(models, "claude/claude-haiku-5-5").map((option) => option.id), ["off"]);
   assert.deepEqual(threadEffortOptions(models, "claude/claude-haiku-4-5"), []);
   assert.deepEqual(threadEffortOptions(models, "claude/missing"), []);
+});
+
+test("a saved effort the newly picked thread model does not offer is cleared", () => {
+  const models = [
+    { id: "claude-opus-5-5", isDefault: true, thinkingOptions: [{ id: "high", label: "High" }] },
+    { id: "claude-haiku-5-5", thinkingOptions: [{ id: "off", label: "Off" }] },
+  ];
+  assert.equal(keptEffort(models, "claude/claude-opus-5-5", "high"), "high");
+  assert.equal(keptEffort(models, "claude/claude-haiku-5-5", "high"), null);
+  assert.equal(keptEffort(models, null, "high"), "high");
+  assert.equal(keptEffort(models, "claude/claude-haiku-5-5", null), null);
 });
 
 test("the coordinator is told to list the stream's earlier threads by their label before routing", () => {

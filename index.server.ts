@@ -1,6 +1,6 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { join } from "node:path";
-import { STREAMS_ROOT, listStreamFiles, listStreams, readStream, suggestFolders } from "./server/folders";
+import { STREAMS_ROOT, listStreamFiles, listStreams, missingRepos, readStream, suggestFolders } from "./server/folders";
 import { draftStream } from "./server/draft";
 import { addStreamNotifications } from "./server/notify";
 import { addPauseGuard } from "./server/paused";
@@ -70,7 +70,7 @@ export default function contribute(server: PluginServerContext) {
     const record = listStreams(STREAMS_ROOT).find((stream) => stream.name === name);
     const files = readStream(STREAMS_ROOT, name);
     if (!record || !files) throw new Error(`Stream "${name}" does not exist.`);
-    return { record, folder: files.folder, instructions: files.instructions, memory: files.memory };
+    return { record, folder: files.folder, instructions: files.instructions, memory: files.memory, missingRepos: missingRepos(record.repos) };
   });
   server.handle(streamUpdateRpc, updateStreamSettings);
   server.handle(streamRestartRpc, restartStream);

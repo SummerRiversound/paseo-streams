@@ -8,13 +8,12 @@ import {
   type SettingsInputHandle,
   SettingsRow,
   SettingsSection,
-  SettingsSelect,
   TextInput,
   useToast,
 } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { Text, View, useWindowDimensions } from "react-native";
 import {
   streamBringInRpc,
   streamPauseRpc,
@@ -24,10 +23,13 @@ import {
   streamUpdateRpc,
   streamUsageRpc,
 } from "../shared/rpc";
-import { INSTRUCTIONS_LIMIT, streamTitle, threadEffortOptions } from "../shared/streams";
+import { INSTRUCTIONS_LIMIT, streamTitle } from "../shared/streams";
 import { BringInPicker } from "./bring-in";
 import { Press } from "./motion";
 import { messages } from "./i18n";
+import { PickerBody, PickerButtons, pickerListHeight } from "./pickers";
+import { PathChip, PathPicker } from "./repo-picker";
+import { ThreadModelRow } from "./thread-model-picker";
 
 type Styles = ReturnType<typeof makeStyles>;
 type Patch = {
@@ -45,6 +47,8 @@ function makeStyles(theme: PluginTheme) {
     body: { gap: 24, maxWidth: 760, width: "100%" as const, paddingTop: 8 },
     editor: {
       minHeight: 160,
+      // A memory of thousands of notes scrolls inside the box instead of stretching the screen.
+      maxHeight: 360,
       padding: 12,
       borderRadius: 8,
       borderWidth: 1,
@@ -67,6 +71,24 @@ function makeStyles(theme: PluginTheme) {
     usageTitle: { flex: 1, color: theme.colors.foreground, fontSize: 13 },
     usageCost: { color: theme.colors.foreground, fontSize: 13, fontVariant: ["tabular-nums" as const] },
     error: { color: theme.colors.statusDanger, fontSize: 13 },
+    goalRow: { paddingHorizontal: 16, paddingVertical: 12, gap: 2 },
+    goalLabel: { color: theme.colors.foreground, fontSize: 14 },
+    goalHint: { color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 },
+    goalBox: {
+      minHeight: 72,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      color: theme.colors.foreground,
+      fontSize: 13,
+      lineHeight: 19,
+      marginTop: 6,
+      textAlignVertical: "top" as const,
+    },
+    chips: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 6, alignItems: "center" as const },
+    modalText: { color: theme.colors.foreground, fontSize: 14, lineHeight: 21 },
   };
 }
 
@@ -74,13 +96,15 @@ function makeStyles(theme: PluginTheme) {
 function TextEditor(props: {
   saved: string;
   limit?: number;
+  /** A line under the box in place of the count against a limit, given the text as typed. */
+  note?: (text: string) => string;
   placeholder: string;
   placeholderTextColor: string;
   styles: Styles;
   saving: boolean;
   onSave: (text: string) => void;
 }) {
-  const { saved, limit, placeholder, placeholderTextColor, styles, saving, onSave } = props;
+  const { saved, limit, note, placeholder, placeholderTextColor, styles, saving, onSave } = props;
   const { t } = useTranslation(messages);
   const [draft, setDraft] = useState(saved);
   useEffect(() => setDraft(saved), [saved]);
@@ -98,7 +122,7 @@ function TextEditor(props: {
       />
       <View style={styles.footer}>
         <Text style={[styles.count, tooLong && styles.over]}>
-          {limit ? `${draft.length.toLocaleString()} / ${limit.toLocaleString()}` : ""}
+          {note ? note(draft) : limit ? `${draft.length.toLocaleString()} / ${limit.toLocaleString()}` : ""}
         </Text>
         {dirty ? (
           <>
@@ -155,11 +179,16 @@ export function StreamUsage({ name, theme }: { name: string; theme: PluginTheme 
   );
 }
 
+
+/** Matches the server's cap on a stream's repositories. */
+const MAX_REPOS = 20;
+
 /** A stream's name, goal, thread model, instructions, memory, repositories and advanced actions. */
 export function StreamSettings({ name, theme }: { name: string; theme: PluginTheme }) {
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { t } = useTranslation(messages);
   const placeholderTextColor = theme.colors.foregroundMuted;
+  const { height } = useWindowDimensions();
   const read = useRpc(streamReadRpc);
   const update = useRpc(streamUpdateRpc);
   const paseo = usePaseo();
@@ -173,10 +202,12 @@ export function StreamSettings({ name, theme }: { name: string; theme: PluginThe
     queryKey: ["streams", "claude-models"],
     queryFn: async () => (await paseo.providers.listModels("claude")).models ?? [],
   });
+  // Drafts of the General section; null means unchanged from what is saved.
   const [goal, setGoal] = useState<string | null>(null);
   const [title, setTitle] = useState<string | null>(null);
   const titleInput = useRef<SettingsInputHandle>(null);
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const [addingRepo, setAddingRepo] = useState(false);
   const [bringingIn, setBringingIn] = useState(false);
   const bringIn = useRpc(streamBringInRpc);
   const pauseRpc = useRpc(streamPauseRpc);
@@ -210,24 +241,19 @@ export function StreamSettings({ name, theme }: { name: string; theme: PluginThe
 
   if (stream.error) return <Text style={styles.error}>{stream.error.message}</Text>;
   if (!stream.data) return <Text style={styles.hint}>{t("loading")}</Text>;
-  const { record, folder, instructions, memory } = stream.data;
-  const modelOptions = [
-    { label: t("settings.coordinatorChoose"), value: "" },
-    ...(models.data ?? [])
-      .filter((model) => !model.legacy)
-      .map((model) => ({ label: model.label, value: `claude/${model.id}` })),
-  ];
-  const efforts = (threadModel: string | null) => threadEffortOptions(models.data ?? [], threadModel);
-  const effortOptions = [
-    { label: t("settings.coordinatorChoose"), value: "" },
-    ...efforts(record.threadModel ?? null).map((option) => ({ label: option.label, value: option.id })),
-  ];
-  // A saved effort the newly chosen model does not offer would name an option create_agent rejects.
-  const chooseModel = (value: string) => {
-    const threadModel = value || null;
-    const keepsEffort = !record.threadThinking || efforts(threadModel).some((option) => option.id === record.threadThinking);
-    save.mutate(keepsEffort ? { threadModel } : { threadModel, threadThinking: null });
+  const { record, folder, instructions, memory, missingRepos } = stream.data;
+  const titleChanged = title !== null && title !== streamTitle(record);
+  const goalChanged = goal !== null && goal !== record.goal;
+  const discardGeneral = () => {
+    titleInput.current?.replaceText(streamTitle(record));
+    setTitle(null);
+    setGoal(null);
   };
+  const saveGeneral = () =>
+    save.mutate(
+      { ...(titleChanged ? { title: title ?? "" } : {}), ...(goalChanged ? { goal: goal ?? "" } : {}) },
+      { onSuccess: () => (setTitle(null), setGoal(null)) },
+    );
 
   return (
     <View style={styles.body}>
@@ -242,60 +268,45 @@ export function StreamSettings({ name, theme }: { name: string; theme: PluginThe
             placeholder={record.name}
             onChangeText={setTitle}
           />
-          {title !== null && title !== streamTitle(record) ? (
-            <SettingsRow label="">
+          <View style={styles.goalRow}>
+            <Text style={styles.goalLabel}>{t("settings.goal")}</Text>
+            <Text style={styles.goalHint}>{t("settings.goalHint")}</Text>
+            <TextInput
+              value={goal ?? record.goal}
+              onChangeText={setGoal}
+              multiline
+              placeholder={t("screen.goalPlaceholder")}
+              placeholderTextColor={placeholderTextColor}
+              accessibilityLabel={t("settings.goal")}
+              maxLength={500}
+              style={styles.goalBox}
+            />
+          </View>
+          {titleChanged || goalChanged ? (
+            <SettingsRow label={t("settings.unsaved")}>
               <View style={styles.footer}>
-                <Press
-                  accessibilityRole="button"
-                  style={[styles.button, styles.secondary]}
-                  onPress={() => {
-                    titleInput.current?.replaceText(streamTitle(record));
-                    setTitle(null);
-                  }}
-                >
+                <Press accessibilityRole="button" style={[styles.button, styles.secondary]} onPress={discardGeneral}>
                   <Text style={styles.secondaryText}>{t("settings.discard")}</Text>
                 </Press>
                 <Press
                   accessibilityRole="button"
-                  style={[styles.button, styles.primary]}
-                  onPress={() => save.mutate({ title }, { onSuccess: () => setTitle(null) })}
+                  accessibilityState={{ disabled: save.isPending }}
+                  disabled={save.isPending}
+                  style={[styles.button, styles.primary, save.isPending && { opacity: 0.5 }]}
+                  onPress={saveGeneral}
                 >
-                  <Text style={styles.primaryText}>{t("settings.saveName")}</Text>
+                  <Text style={styles.primaryText}>{save.isPending ? t("settings.saving") : t("settings.save")}</Text>
                 </Press>
               </View>
             </SettingsRow>
           ) : null}
-          <SettingsInput
-            label={t("settings.goal")}
-            hint={t("settings.goalHint")}
-            initialValue={record.goal}
-            placeholder={t("screen.goalPlaceholder")}
-            onChangeText={setGoal}
-          />
-          {goal !== null && goal !== record.goal ? (
-            <SettingsRow label="">
-              <Press
-                accessibilityRole="button"
-                style={[styles.button, styles.primary]}
-                onPress={() => save.mutate({ goal }, { onSuccess: () => setGoal(null) })}
-              >
-                <Text style={styles.primaryText}>{t("settings.saveGoal")}</Text>
-              </Press>
-            </SettingsRow>
-          ) : null}
-          <SettingsSelect
-            label={t("settings.threads")}
-            hint={t("settings.threadsHint")}
-            value={record.threadModel ?? ""}
-            options={modelOptions}
-            onValueChange={chooseModel}
-          />
-          <SettingsSelect
-            label={t("settings.threadEffort")}
-            hint={t("settings.threadEffortHint")}
-            value={record.threadThinking ?? ""}
-            options={effortOptions}
-            onValueChange={(value) => save.mutate({ threadThinking: value || null })}
+          <ThreadModelRow
+            theme={theme}
+            models={models.data}
+            modelsError={models.error}
+            threadModel={record.threadModel ?? null}
+            threadThinking={record.threadThinking ?? null}
+            onApply={(patch) => save.mutate(patch)}
           />
           <SettingsRow label={t("settings.coordinator")} hint={t("settings.coordinatorHint")} />
         </SettingsCard>
@@ -322,7 +333,7 @@ export function StreamSettings({ name, theme }: { name: string; theme: PluginThe
       >
         <TextEditor
           saved={memory ?? ""}
-          limit={INSTRUCTIONS_LIMIT}
+          note={(text) => `${t("settings.memoryCount", { chars: text.length.toLocaleString() })} · ${t("settings.memoryNote")}`}
           placeholder={t("settings.memoryPlaceholder")}
           placeholderTextColor={placeholderTextColor}
           styles={styles}
@@ -335,21 +346,31 @@ export function StreamSettings({ name, theme }: { name: string; theme: PluginThe
         title={t("settings.repositories")}
         info={t("settings.repositoriesInfo")}
       >
-        <TextEditor
-          saved={record.repos.join("\n")}
-          placeholder={t("settings.repositoriesPlaceholder")}
-          placeholderTextColor={placeholderTextColor}
-          styles={styles}
-          saving={save.isPending}
-          onSave={(text) =>
-            save.mutate({
-              repos: text
-                .split("\n")
-                .map((line) => line.trim())
-                .filter(Boolean),
-            })
-          }
-        />
+        <View style={styles.chips}>
+          {record.repos.length === 0 ? <Text style={styles.hint}>{t("settings.repositoriesNone")}</Text> : null}
+          {record.repos.map((path) => (
+            <PathChip
+              key={path}
+              path={path}
+              kind="repos"
+              missing={missingRepos.includes(path)}
+              theme={theme}
+              onRemove={() => save.mutate({ repos: record.repos.filter((item) => item !== path) })}
+            />
+          ))}
+          {record.repos.length < MAX_REPOS ? (
+            <Press
+              accessibilityRole="button"
+              disabled={save.isPending}
+              style={[styles.button, styles.secondary, { minHeight: 30 }]}
+              onPress={() => setAddingRepo(true)}
+            >
+              <Text style={styles.secondaryText}>{t("dialog.addRepo")}</Text>
+            </Press>
+          ) : (
+            <Text style={styles.hint}>{t("settings.repositoriesFull")}</Text>
+          )}
+        </View>
       </SettingsSection>
 
       <SettingsSection title={t("settings.advanced")}>
@@ -367,33 +388,57 @@ export function StreamSettings({ name, theme }: { name: string; theme: PluginThe
             disabled={pause.isPending}
             onPress={() => pause.mutate(Boolean(record.pausedAt))}
           />
-          {confirmRestart ? (
-            <SettingsRow label={t("restart.title")} hint={t("restart.body")}>
-              <View style={styles.footer}>
-                <Press accessibilityRole="button" style={[styles.button, styles.secondary]} onPress={() => setConfirmRestart(false)}>
-                  <Text style={styles.secondaryText}>{t("cancel")}</Text>
-                </Press>
-                <Press
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: restart.isPending }}
-                  disabled={restart.isPending}
-                  style={[styles.button, styles.primary, restart.isPending && { opacity: 0.5 }]}
-                  onPress={() => restart.mutate()}
-                >
-                  <Text style={styles.primaryText}>{restart.isPending ? t("restart.busy") : t("restart.button")}</Text>
-                </Press>
-              </View>
-            </SettingsRow>
-          ) : (
-            <SettingsAction
-              label={t("restart.menu")}
-              hint={t("restart.hint")}
-              actionLabel={t("restart.button")}
-              onPress={() => setConfirmRestart(true)}
-            />
-          )}
+          <SettingsAction
+            label={t("restart.menu")}
+            hint={t("restart.hint")}
+            actionLabel={t("restart.button")}
+            onPress={() => setConfirmRestart(true)}
+          />
         </SettingsCard>
       </SettingsSection>
+      <Modal title={t("dialog.addRepo")} open={addingRepo} onOpenChange={setAddingRepo}>
+        <PickerBody
+          c={theme.colors}
+          scroll={false}
+          footer={<PickerButtons c={theme.colors} cancel={t("cancel")} onCancel={() => setAddingRepo(false)} />}
+        >
+          <PathPicker
+            mode="repos"
+            theme={theme}
+            taken={record.repos}
+            bare
+            maxHeight={pickerListHeight(height)}
+            onPick={(path) => {
+              setAddingRepo(false);
+              save.mutate({ repos: [...record.repos, path] });
+            }}
+          />
+        </PickerBody>
+      </Modal>
+      <Modal title={t("restart.title")} open={confirmRestart} onOpenChange={(next) => !restart.isPending && setConfirmRestart(next)}>
+        <Modal.Content>
+          <Text style={styles.modalText}>{t("restart.body")}</Text>
+          <View style={[styles.footer, { justifyContent: "flex-end" }]}>
+            <Press
+              accessibilityRole="button"
+              disabled={restart.isPending}
+              style={[styles.button, styles.secondary]}
+              onPress={() => setConfirmRestart(false)}
+            >
+              <Text style={styles.secondaryText}>{t("cancel")}</Text>
+            </Press>
+            <Press
+              accessibilityRole="button"
+              accessibilityState={{ disabled: restart.isPending }}
+              disabled={restart.isPending}
+              style={[styles.button, styles.primary, restart.isPending && { opacity: 0.5 }]}
+              onPress={() => restart.mutate()}
+            >
+              <Text style={styles.primaryText}>{restart.isPending ? t("restart.busy") : t("restart.button")}</Text>
+            </Press>
+          </View>
+        </Modal.Content>
+      </Modal>
       <Modal title={t("bringIn.menu")} open={bringingIn} onOpenChange={setBringingIn}>
         <Modal.Content>
           <BringInPicker

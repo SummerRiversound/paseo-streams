@@ -103,6 +103,8 @@ export const streamReadRpc = defineRpc({
     folder: z.string(),
     instructions: z.string().nullable(),
     memory: z.string().nullable(),
+    /** Saved repositories whose folder is not on disk. */
+    missingRepos: z.array(z.string()),
   }),
 });
 
