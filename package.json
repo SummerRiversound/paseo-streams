@@ -1,7 +1,7 @@
 {
   "name": "paseo-streams",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.4.2",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
@@ -30,7 +30,7 @@
     "typescript": "^5.9.3",
     "zod": "^4.4.3"
   },
-  "description": "Inspired by Projects in Claude Code: one coordinator chat starts threads that share instructions and memory, with an Overview pane showing what each thread is doing.",
+  "description": "Hand work to one coordinator chat: it starts a parallel agent thread per task, every thread shares the same instructions and memory, and one pane shows what each is doing and what waits on you.",
   "license": "MIT",
   "repository": {
     "type": "git",
