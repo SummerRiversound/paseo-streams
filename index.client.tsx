@@ -4,14 +4,16 @@ import { Text, View } from "react-native";
 import { Press, PulseDot } from "./client/motion";
 import { makeHeaderButtons } from "./client/header";
 import { messages } from "./client/i18n";
-import { openInbox, streamPane } from "./client/navigate";
+import { goToStream, openInbox, streamPane } from "./client/navigate";
 import { inboxPanelParams, makeInboxPanel } from "./client/inbox-view";
 import { makeThreadChrome } from "./client/thread-chrome";
 import { addThreadLines } from "./client/thread-line";
 import { makeStreamsSidebarView } from "./client/sidebar-view";
+import { makeStreamCommands } from "./client/stream-commands";
 import { useWaitingCount } from "./client/stream-threads";
 import { makeStreamsScreen } from "./client/streams-screen";
 import { makeThreadsPanel } from "./client/threads";
+import { streamsListRpc } from "./shared/rpc";
 
 function makeStreamsItem(client: PluginClientContext) {
   // Hosts before 0.21 have no sidebar view controller; there the view is chosen under Settings → Sidebar.
@@ -52,9 +54,17 @@ function makeStreamsItem(client: PluginClientContext) {
 
 export default function contribute(client: PluginClientContext) {
   const headers = makeHeaderButtons(client);
-  void headers.sync();
-  const timer = setInterval(() => void headers.sync(), 30_000);
-  client.addScreen({ id: "streams", title: messages.message("streams"), Component: makeStreamsScreen(client, headers.sync) });
+  const commands = makeStreamCommands((item) => client.addCommandCenterItem(item), (stream) => goToStream(client, stream));
+  const sync = () => {
+    void headers.sync();
+    client
+      .rpc(streamsListRpc, {})
+      .then(({ streams }) => commands.sync(streams))
+      .catch((error) => console.error("Streams: could not update Command Center rows", error));
+  };
+  sync();
+  const timer = setInterval(sync, 30_000);
+  client.addScreen({ id: "streams", title: messages.message("streams"), Component: makeStreamsScreen(client, sync) });
   client.addSidebarHeaderItem({ id: "streams", title: messages.message("streams"), Component: makeStreamsItem(client) });
   client.addSidebarView({
     id: "streams",
@@ -94,6 +104,7 @@ export default function contribute(client: PluginClientContext) {
   return () => {
     clearInterval(timer);
     headers.dispose();
+    commands.dispose();
     disposeThreadChrome();
     offNotificationOpen();
   };

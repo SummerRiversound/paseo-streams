@@ -253,8 +253,15 @@ function Row(props: {
   );
 }
 
-function StreamRow(props: { stream: StreamRecord; selected: boolean; theme: PluginTheme; styles: Styles; onSelect: () => void }) {
-  const { stream, selected, theme, styles, onSelect } = props;
+function StreamRow(props: {
+  stream: StreamRecord;
+  selected: boolean;
+  theme: PluginTheme;
+  styles: Styles;
+  onSelect: () => void;
+  onOpen?: () => void;
+}) {
+  const { stream, selected, theme, styles, onSelect, onOpen } = props;
   const { t } = useTranslation(messages);
   const stopped = useCoordinatorStopped(stream);
   const activity = useStreamActivity(stream);
@@ -263,7 +270,7 @@ function StreamRow(props: { stream: StreamRecord; selected: boolean; theme: Plug
     activity.working ? t("list.working", { count: activity.working }) : null,
     activity.total ? t("list.threads", { count: activity.total }) : null,
   ].filter(Boolean);
-  return (
+  const row = (
     <Row
       label={t("list.select", { name: title })}
       selected={selected}
@@ -283,6 +290,21 @@ function StreamRow(props: { stream: StreamRecord; selected: boolean; theme: Plug
       }
       time={activity.last ? ago(t, activity.last) : null}
     />
+  );
+  // Opening from the list skips the preview; a stopped coordinator has nothing to open, as in the preview.
+  if (!onOpen || stopped) return row;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <View style={{ flex: 1, minWidth: 0 }}>{row}</View>
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={t("screen.openStream", { name: title })}
+        style={styles.button}
+        onPress={onOpen}
+      >
+        <Text style={styles.buttonText}>{t("preview.open")}</Text>
+      </Press>
+    </View>
   );
 }
 
@@ -814,6 +836,7 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
             theme={theme}
             styles={styles}
             onSelect={() => select({ kind: "live", name: stream.name })}
+            onOpen={stream.workspaceId && stream.coordinatorId ? () => openStream(stream) : undefined}
           />
         ))}
         {archivedQuery.error ? (
