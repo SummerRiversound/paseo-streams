@@ -17,7 +17,7 @@ import { type Group, type PullRequestLike, agoParts, resolutionOf } from "../sha
 import { type DaemonState, ringColor, useStreamThreads } from "./stream-threads";
 import { STREAM_LABEL, isCoordinator, streamTitle } from "../shared/streams";
 import { Chevron, FadeIn, FlashOnChange, Press } from "./motion";
-import { openThread } from "./navigate";
+import { openInbox, openThread } from "./navigate";
 import { type Translate, messages } from "./i18n";
 import { InboxCards, useInbox } from "./inbox";
 import type { InboxItem } from "../shared/inbox";
@@ -304,6 +304,18 @@ export function makeThreadsPanel(client: PluginClientContext) {
               </Text>
             </Press>
           ))}
+          {tab === "inbox" ? (
+            <View style={styles.tools}>
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={t("inbox.expand")}
+                style={styles.tool}
+                onPress={() => openInbox(client, navigation, { workspaceId, coordinatorId: params.agentId })}
+              >
+                <Icon name="Maximize2" size={16} color={theme.colors.foregroundMuted} />
+              </Press>
+            </View>
+          ) : null}
           {tab === "threads" ? (
             <View style={styles.tools}>
               <Press
@@ -356,7 +368,14 @@ export function makeThreadsPanel(client: PluginClientContext) {
             ))}
           </View>
         ) : null}
-        {tab === "inbox" ? <InboxCards stream={slug} theme={theme} onSelect={openItemAgent} onOpenAgent={openItemAgent} /> : null}
+        {tab === "inbox" ? (
+          <InboxCards
+            stream={slug}
+            theme={theme}
+            onSelect={(item) => openInbox(client, navigation, { workspaceId, coordinatorId: params.agentId, item: item.id })}
+            onOpenAgent={openItemAgent}
+          />
+        ) : null}
         {tab === "context" ? (
           files.data ? (
             <ContextTab

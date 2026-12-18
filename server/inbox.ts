@@ -2,7 +2,7 @@ import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import { type PluginHandlerContext, type PluginServerContext, defineAgentTool } from "@getpaseo/plugin/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ASK_TOOL, INBOX_KEY, RESOLVE_TOOL, type InboxItem, type InboxQuestion, answerNote, inboxItems, questionsOf, sortInbox } from "../shared/inbox";
+import { ASK_TOOL, INBOX_KEY, itemId, RESOLVE_TOOL, type InboxItem, type InboxQuestion, answerNote, inboxItems, questionsOf, sortInbox } from "../shared/inbox";
 import type { PullRequestLike } from "../shared/status";
 import type { inboxAnswerRpc, inboxListRpc } from "../shared/rpc";
 import { STREAM_LABEL, isCoordinator, streamTitle } from "../shared/streams";
@@ -43,7 +43,7 @@ export function askTool(server: PluginServerContext, stream: string) {
         askedAt: new Date().toISOString(),
       };
       await writeQuestions(paseo, agent.id, [...(await questions(paseo, agent.id)), item]);
-      await send(server, { ...agent, labels: { [STREAM_LABEL]: stream } }, { kind: "waiting", text: question }, `ask:${agent.id}:${item.id}`);
+      await send(server, { ...agent, labels: { [STREAM_LABEL]: stream } }, { kind: "waiting", text: question }, `ask:${agent.id}:${item.id}`, itemId.question(agent.id, item.id));
       return { text: `Posted to the inbox as question ${item.id}. Go on with work that does not depend on it, or end your turn.` };
     },
   });

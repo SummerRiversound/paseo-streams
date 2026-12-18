@@ -95,22 +95,31 @@ export interface InboxItem extends InboxStream {
   pr?: { number?: number; url?: string };
 }
 
+/** Item ids, shared by the inbox and the notifications that point at its items. */
+export const itemId = {
+  question: (coordinatorId: string, questionId: string) => `question:${coordinatorId}:${questionId}`,
+  decision: (threadId: string) => `decision:${threadId}`,
+  permission: (threadId: string, requestId: string) => `permission:${threadId}:${requestId}`,
+  failure: (threadId: string) => `failure:${threadId}`,
+  review: (threadId: string) => `review:${threadId}`,
+};
+
 function threadItem(stream: InboxStream, thread: InboxThread, now: number): InboxItem | null {
   const question = waitingQuestionOf(thread.metadata);
   const state = { ...thread, attentionReason: thread.permission ? ("permission" as const) : thread.attentionReason, waitingQuestion: question };
   const group = groupOf(state, thread.pr, now, resolutionOf(thread.metadata));
   const base = { ...stream, agentId: thread.id, agentTitle: thread.title, agentWorkspaceId: thread.workspaceId, at: thread.lastActivityAt, options: [] as string[] };
   if (group === "ready") {
-    return { ...base, id: `review:${thread.id}`, kind: "review", text: thread.title ?? "", blocks: [], pr: { number: thread.pr?.number, url: thread.pr?.url } };
+    return { ...base, id: itemId.review(thread.id), kind: "review", text: thread.title ?? "", blocks: [], pr: { number: thread.pr?.number, url: thread.pr?.url } };
   }
   if (group !== "waiting") return null;
   if (thread.permission) {
-    return { ...base, id: `permission:${thread.id}:${thread.permission.id}`, kind: "permission", permissionId: thread.permission.id, text: thread.permission.text, blocks: [thread.id] };
+    return { ...base, id: itemId.permission(thread.id, thread.permission.id), kind: "permission", permissionId: thread.permission.id, text: thread.permission.text, blocks: [thread.id] };
   }
   if (thread.status === "error" || thread.attentionReason === "error") {
-    return { ...base, id: `failure:${thread.id}`, kind: "failure", text: thread.lastError ?? "", blocks: [thread.id] };
+    return { ...base, id: itemId.failure(thread.id), kind: "failure", text: thread.lastError ?? "", blocks: [thread.id] };
   }
-  return { ...base, id: `decision:${thread.id}`, kind: "decision", text: question ?? "", options: waitingOptionsOf(thread.metadata), blocks: [thread.id] };
+  return { ...base, id: itemId.decision(thread.id), kind: "decision", text: question ?? "", options: waitingOptionsOf(thread.metadata), blocks: [thread.id] };
 }
 
 /** Items that hold up the most threads first, then the oldest. */
@@ -127,7 +136,7 @@ export function inboxItems(
 ): InboxItem[] {
   const questions = questionsOf(coordinator.metadata).map((question): InboxItem => ({
     ...stream,
-    id: `question:${stream.coordinatorId}:${question.id}`,
+    id: itemId.question(stream.coordinatorId, question.id),
     kind: "decision",
     agentId: stream.coordinatorId,
     agentTitle: coordinator.title ?? null,
@@ -141,4 +150,30 @@ export function inboxItems(
   }));
   const fromThreads = threads.flatMap((thread) => threadItem(stream, thread, now) ?? []);
   return sortInbox([...questions, ...fromThreads]);
+}
+
+export type InboxFilter = "all" | "decision" | "review" | "failure";
+export const INBOX_FILTERS: readonly InboxFilter[] = ["all", "decision", "review", "failure"];
+
+/** Permissions are answers the user owes too, so they sit under Decisions. */
+export function inboxFilter(filter: InboxFilter, kind: InboxKind): boolean {
+  if (filter === "all") return true;
+  return filter === "decision" ? kind === "decision" || kind === "permission" : kind === filter;
+}
+
+/** The item to select once `answered` leaves the list: the one after it, else the one before. */
+export function nextAfterAnswer(items: readonly { id: string }[], answered: string): string | null {
+  const index = items.findIndex((item) => item.id === answered);
+  const rest = items.filter((item) => item.id !== answered);
+  if (rest.length === 0) return null;
+  return index === -1 ? rest[0]!.id : (rest[Math.min(index, rest.length - 1)]!.id);
+}
+
+/** Notification data that opens the stream's wide inbox with `item` selected. */
+export function notificationTarget(
+  record: { name: string; coordinatorId?: string; workspaceId?: string },
+  item: string | undefined,
+): { stream: string; coordinatorId: string; workspaceId: string; item: string } | undefined {
+  if (!item || !record.coordinatorId || !record.workspaceId) return undefined;
+  return { stream: record.name, coordinatorId: record.coordinatorId, workspaceId: record.workspaceId, item };
 }

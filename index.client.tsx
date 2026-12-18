@@ -4,7 +4,8 @@ import { Text, View } from "react-native";
 import { Press, PulseDot } from "./client/motion";
 import { makeHeaderButtons } from "./client/header";
 import { messages } from "./client/i18n";
-import { streamPane } from "./client/navigate";
+import { openInbox, streamPane } from "./client/navigate";
+import { inboxPanelParams, makeInboxPanel } from "./client/inbox-view";
 import { makeThreadChrome } from "./client/thread-chrome";
 import { addThreadLines } from "./client/thread-line";
 import { makeStreamsSidebarView } from "./client/sidebar-view";
@@ -64,6 +65,23 @@ export default function contribute(client: PluginClientContext) {
   addThreadLines(client);
   const disposeThreadChrome = makeThreadChrome(client);
   client.addAgentPanel({ id: "threads", title: messages.message("overview"), icon: "ListTree", Component: makeThreadsPanel(client) });
+  client.addAgentPanel({
+    id: "inbox",
+    title: messages.message("inbox.tab"),
+    icon: "Inbox",
+    params: inboxPanelParams,
+    identity: (params) => params.agentId,
+    Component: makeInboxPanel(client),
+  });
+  // Hosts before 0.21.6 have no notification handler; their notifications open the agent instead.
+  const offNotificationOpen =
+    typeof client.onNotificationOpen === "function"
+      ? client.onNotificationOpen(({ event, navigation }) => {
+          const { workspaceId, coordinatorId, item } = event.data ?? {};
+          if (typeof workspaceId !== "string" || typeof coordinatorId !== "string" || typeof item !== "string") return;
+          openInbox(client, navigation, { workspaceId, coordinatorId, item });
+        })
+      : () => {};
   client.addCommandCenterItem({
     id: "open-threads",
     title: messages.message("openStreamThreads"),
@@ -77,5 +95,6 @@ export default function contribute(client: PluginClientContext) {
     clearInterval(timer);
     headers.dispose();
     disposeThreadChrome();
+    offNotificationOpen();
   };
 }

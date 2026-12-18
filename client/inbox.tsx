@@ -117,8 +117,9 @@ export function QuickAnswers(props: {
   item: InboxItem;
   styles: InboxStyles;
   onOpenAgent: (item: InboxItem) => void;
+  onAnswered?: (item: InboxItem) => void;
 }) {
-  const { item, styles, onOpenAgent } = props;
+  const { item, styles, onOpenAgent, onAnswered } = props;
   const { t } = useTranslation(messages);
   const answer = useInboxAnswer();
   const busy = answer.isPending;
@@ -127,8 +128,9 @@ export function QuickAnswers(props: {
       <Text style={styles.buttonText}>{label}</Text>
     </Press>
   );
-  const send = (text: string) => answer.mutate({ item, answer: text });
-  const resolve = () => answer.mutate({ item, answer: t("inbox.markResolved"), resolve: true });
+  const done = { onSuccess: () => onAnswered?.(item) };
+  const send = (text: string) => answer.mutate({ item, answer: text }, done);
+  const resolve = () => answer.mutate({ item, answer: t("inbox.markResolved"), resolve: true }, done);
   const buttons =
     item.kind === "permission"
       ? [button("allow", t("inbox.allow"), () => send("allow")), button("deny", t("inbox.deny"), () => send("deny"))]
