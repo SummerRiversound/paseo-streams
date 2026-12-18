@@ -1,5 +1,4 @@
 import {
-  type AgentRef,
   type PluginClientContext,
   type PluginHostNavigationActions,
   type PluginScreenProps,
@@ -29,9 +28,10 @@ import {
   streamsListRpc,
 } from "../shared/rpc";
 import { coordinatorStopped, isThreadOf, streamTitle } from "../shared/streams";
-import { type Group, agoParts, waitingQuestionOf } from "../shared/status";
+import { type Group, agoParts } from "../shared/status";
 import { useStreamThreads } from "./stream-threads";
-import { openThread, showStream } from "./navigate";
+import { openInbox, openThread, showStream } from "./navigate";
+import { AllStreamsInbox } from "./inbox";
 import { Press } from "./motion";
 import { NewStreamDialog } from "./new-stream-dialog";
 import { BringInPicker } from "./bring-in";
@@ -406,33 +406,6 @@ function Metric({ label, value, color, styles }: { label: string; value: string;
   );
 }
 
-/** A thread waiting on the user: what it asked (or that it needs approval or stopped), and a way to answer. */
-function AskCard(props: { reference: AgentRef; theme: PluginTheme; styles: Styles; onOpen: (id: string, workspaceId: string) => void }) {
-  const { reference, theme, styles, onOpen } = props;
-  const { t } = useTranslation(messages);
-  const thread = useAgent(reference, (agent) => ({
-    id: agent.id,
-    title: agent.title,
-    workspaceId: agent.workspaceId,
-    question: waitingQuestionOf(agent.metadata),
-    failed: agent.status === "error" || agent.attentionReason === "error",
-    lastActivityAt: agent.lastActivityAt,
-  }));
-  if (!thread) return null;
-  const text = thread.question ?? (thread.failed ? t("summary.failed") : t("summary.approval"));
-  return (
-    <View style={[styles.callout, { borderColor: theme.colors.statusWarning }]}>
-      <Text style={[styles.calloutLabel, { color: theme.colors.statusWarning }]}>
-        {t("preview.asked", { title: thread.title ?? t("usage.untitled"), age: ago(t, thread.lastActivityAt) })}
-      </Text>
-      <Text style={styles.body}>{text}</Text>
-      <Press accessibilityRole="button" style={styles.button} onPress={() => onOpen(thread.id, thread.workspaceId)}>
-        <Text style={styles.buttonText}>{t("preview.goAnswer")}</Text>
-      </Press>
-    </View>
-  );
-}
-
 function repoNames(repos: readonly string[]): string[] {
   return repos.map((repo) => repo.replace(/\/+$/, "").split("/").at(-1) ?? repo);
 }
@@ -484,7 +457,6 @@ function LivePreview(props: {
     });
   const openWorkspace = () => navigation?.openWorkspace({ workspaceId });
   const paused = Boolean(stream.pausedAt);
-  const waitingItems = activity.ordered.find((entry) => entry.group === "waiting")?.items ?? [];
   const artifacts = files.data?.artifacts ?? [];
   const tabLabel = (name: Tab) =>
     name === "threads"
@@ -585,13 +557,18 @@ function LivePreview(props: {
               styles={styles}
             />
           </View>
-          {waitingItems.length ? (
-            waitingItems.map((reference) => (
-              <AskCard key={reference.key} reference={reference} theme={theme} styles={styles} onOpen={openRow} />
-            ))
-          ) : (
-            <Text style={styles.note}>{t("preview.nothingWaiting")}</Text>
-          )}
+          <AllStreamsInbox
+            theme={theme}
+            onSelect={(item) => openInbox(client, navigation, { workspaceId: item.coordinatorWorkspaceId, coordinatorId: item.coordinatorId, item: item.id })}
+            onOpenAgent={(item) =>
+              openThread(client, navigation, {
+                threadId: item.agentId,
+                threadWorkspaceId: item.agentWorkspaceId,
+                coordinatorId: item.coordinatorId,
+                coordinatorWorkspaceId: item.coordinatorWorkspaceId,
+              })
+            }
+          />
           {workspaceId ? <ArtifactsRow files={artifacts} theme={theme} workspaceId={workspaceId} onOpened={openWorkspace} /> : null}
         </>
       ) : null}

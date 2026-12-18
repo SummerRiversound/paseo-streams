@@ -68,6 +68,7 @@ const en = {
     sentTo: "✓ Sent to {{name}}: {{answer}}",
     done: "Handled {{count}}",
     noneDone: "Nothing handled here yet.",
+    allStreams: "All streams {{count}}",
   },
   archive: {
     menu: "Archive stream",
@@ -170,9 +171,6 @@ const en = {
     needsReply: "Needs reply",
     cost: "Cost",
     lastActivity: "Last activity",
-    asked: "{{title}} asked · {{age}} ago",
-    goAnswer: "Go answer",
-    nothingWaiting: "Nothing waits on you. A thread that asks you something shows here.",
   },
   tab: {
     summary: "Summary",
@@ -334,6 +332,7 @@ const ko = {
     sentTo: "✓ {{name}}에 전달함: {{answer}}",
     done: "처리함 {{count}}",
     noneDone: "아직 여기서 처리한 항목이 없습니다.",
+    allStreams: "전체 스트림 {{count}}",
   },
   dialog: {
     titlePlaceholder: "스트림 이름",
@@ -474,9 +473,6 @@ const ko = {
     needsReply: "응답 필요",
     cost: "비용",
     lastActivity: "최근 활동",
-    asked: "{{title}} 스레드가 물어봤습니다 · {{age}} 전",
-    goAnswer: "답하러 가기",
-    nothingWaiting: "응답할 일이 없습니다. 스레드가 무언가 물으면 여기에 보입니다.",
   },
   tab: {
     summary: "요약",
