@@ -175,7 +175,7 @@ function menuButton(
  * toggle and a settings button. `sync` adds them for new streams and removes them for streams that are gone.
  */
 export function makeHeaderButtons(client: PluginClientContext) {
-  // In the mock's order: the stream menu, then the Threads toggle, then settings.
+  // In the mock's order: the way back, the stream menu, then the Threads toggle, then settings.
   const registered = new Map<string, { coordinatorId: string; buttons: PluginButtonRegistration<PluginText>[] }>();
   const remove = (workspaceId: string) => {
     for (const button of registered.get(workspaceId)?.buttons ?? []) button.remove();
@@ -198,6 +198,18 @@ export function makeHeaderButtons(client: PluginClientContext) {
       // A coordinator restarted in the same workspace needs a Threads toggle bound to the new agent.
       if (existing) remove(workspaceId);
       registered.set(workspaceId, { coordinatorId, buttons: [
+        // Paseo gives plugins no back navigation, so the coordinator's workspace leads back itself:
+        // to the Streams screen with this stream selected, where its chat opens.
+        client.addHeaderButton({
+          id: "back",
+          workspaceId,
+          button: {
+            title: messages.message("preview.back"),
+            icon: "ArrowLeft",
+            label: messages.message("streams"),
+            behavior: { kind: "action", onPress: () => client.openScreen({ screenId: "streams", params: selectParams(stream.name) }) },
+          },
+        }),
         client.addHeaderButton({ id: "stream", workspaceId, button: menu }),
         client.addHeaderButton({
           id: "threads",
