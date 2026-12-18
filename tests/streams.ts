@@ -9,6 +9,7 @@ import {
   isThreadOf,
   streamLabelsOf,
   untaggedThreadNote,
+  visibleThreadNote,
   WAITING_TOOL,
   threadEffortOptions,
   type AgentLike,
@@ -269,4 +270,20 @@ test("the coordinator is told to list the stream's earlier threads by their labe
   const added = streamOpen(openRequest(coordinator.labels), noInstructions)?.appendSystemPrompt?.[0] ?? "";
   assert.match(added, /list_agents/);
   assert.match(added, /earlier threads/);
+});
+
+test("a thread the coordinator started visible makes a note asking for background: true", () => {
+  const note = visibleThreadNote(false, coordinator.labels, "Fix checkout");
+  assert.match(note ?? "", /"Fix checkout"/);
+  assert.match(note ?? "", /background: true/);
+});
+
+test("a background thread, or a visible child of an agent that is no coordinator, makes no such note", () => {
+  assert.equal(visibleThreadNote(true, coordinator.labels, "Fix checkout"), null);
+  assert.equal(visibleThreadNote(false, { [STREAM_LABEL]: "storefront" }, "Fix checkout"), null);
+});
+
+test("the coordinator is told to start every thread in the background", () => {
+  const added = streamOpen(openRequest(coordinator.labels), () => files({}))?.appendSystemPrompt?.[0] ?? "";
+  assert.match(added, /background: true/);
 });
