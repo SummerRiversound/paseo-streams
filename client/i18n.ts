@@ -44,6 +44,22 @@ const en = {
     createError: "Could not create the stream: {{message}}",
   },
   overview: "Overview",
+  inbox: {
+    tab: "Inbox",
+    tabCount: "Inbox {{count}}",
+    kind: { decision: "Decision", permission: "Permission", review: "Review", failure: "Failure" },
+    coordinator: "Coordinator",
+    blocks_one: "holding up {{count}} thread",
+    blocks_other: "holding up {{count}} threads",
+    allow: "Allow",
+    deny: "Deny",
+    openPr: "Open PR",
+    openThread: "Open thread",
+    markResolved: "Mark resolved",
+    empty: "Nothing waits on you.",
+    readError: "Could not read the inbox: {{message}}",
+    answerFailed: "Could not send the answer: {{message}}",
+  },
   archive: {
     menu: "Archive stream",
     title: "Archive {{name}}?",
@@ -285,6 +301,22 @@ const en = {
 };
 
 const ko = {
+  inbox: {
+    tab: "인박스",
+    tabCount: "인박스 {{count}}",
+    kind: { decision: "결정", permission: "권한", review: "리뷰", failure: "실패" },
+    coordinator: "코디네이터",
+    blocks_one: "스레드 {{count}}개를 막는 중",
+    blocks_other: "스레드 {{count}}개를 막는 중",
+    allow: "허용",
+    deny: "거부",
+    openPr: "PR 열기",
+    openThread: "스레드 열기",
+    markResolved: "확인함",
+    empty: "기다리는 일이 없습니다.",
+    readError: "인박스를 읽지 못했습니다: {{message}}",
+    answerFailed: "답을 보내지 못했습니다: {{message}}",
+  },
   dialog: {
     titlePlaceholder: "스트림 이름",
     folder: "폴더 {{path}}",

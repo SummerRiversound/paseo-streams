@@ -19,6 +19,8 @@ import { STREAM_LABEL, isCoordinator, streamTitle } from "../shared/streams";
 import { Chevron, FadeIn, FlashOnChange, Press } from "./motion";
 import { openThread } from "./navigate";
 import { type Translate, messages } from "./i18n";
+import { InboxCards, useInbox } from "./inbox";
+import type { InboxItem } from "../shared/inbox";
 
 type Styles = ReturnType<typeof makeStyles>;
 
@@ -248,7 +250,7 @@ export function makeThreadsPanel(client: PluginClientContext) {
       });
     const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
     const { t } = useTranslation(messages);
-    const [tab, setTab] = useState<"threads" | "context">("threads");
+    const [tab, setTab] = useState<"inbox" | "threads" | "context">("inbox");
     const [searchOpen, setSearchOpen] = useState(false);
     const [search, setSearch] = useState("");
     const [filterOpen, setFilterOpen] = useState(false);
@@ -266,6 +268,11 @@ export function makeThreadsPanel(client: PluginClientContext) {
     const streams = useQuery({ queryKey: ["streams", "list"], queryFn: () => listStreams({}) });
     const slug = coordinator?.labels[STREAM_LABEL] ?? "";
     const record = streams.data?.streams.find((stream) => stream.name === slug);
+    const inbox = useInbox(slug);
+    const openItemAgent = (item: InboxItem) => {
+      // The coordinator's chat is already beside this pane.
+      if (item.agentId !== params.agentId) openRow(item.agentId, item.agentWorkspaceId);
+    };
 
     if (!coordinator) return <View style={styles.screen} />;
     if (!isCoordinator(coordinator.labels)) {
@@ -278,7 +285,7 @@ export function makeThreadsPanel(client: PluginClientContext) {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
         <View style={styles.tabs} accessibilityRole="tablist">
-          {(["threads", "context"] as const).map((name) => (
+          {(["inbox", "threads", "context"] as const).map((name) => (
             <Press
               key={name}
               accessibilityRole="tab"
@@ -287,7 +294,13 @@ export function makeThreadsPanel(client: PluginClientContext) {
               onPress={() => setTab(name)}
             >
               <Text style={[styles.tabText, tab === name && styles.tabTextActive]}>
-                {name === "threads" ? t("threads") : t("context")}
+                {name === "inbox"
+                  ? inbox.items.length > 0
+                    ? t("inbox.tabCount", { count: inbox.items.length })
+                    : t("inbox.tab")
+                  : name === "threads"
+                    ? t("threads")
+                    : t("context")}
               </Text>
             </Press>
           ))}
@@ -343,6 +356,7 @@ export function makeThreadsPanel(client: PluginClientContext) {
             ))}
           </View>
         ) : null}
+        {tab === "inbox" ? <InboxCards stream={slug} theme={theme} onSelect={openItemAgent} onOpenAgent={openItemAgent} /> : null}
         {tab === "context" ? (
           files.data ? (
             <ContextTab

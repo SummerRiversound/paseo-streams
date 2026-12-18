@@ -6,7 +6,7 @@ import { addStreamNotifications } from "./server/notify";
 import { addPauseGuard } from "./server/paused";
 import { addUntaggedThreadCheck } from "./server/untagged";
 import { addWaitingClear, waitingTool } from "./server/waiting";
-import { answerInbox, askTool, resolveTool } from "./server/inbox";
+import { answerInbox, askTool, listInbox, resolveTool } from "./server/inbox";
 import { threadState } from "./server/state";
 import {
   archiveStream,
@@ -43,6 +43,7 @@ import {
   streamsListRpc,
   threadStateRpc,
   inboxAnswerRpc,
+  inboxListRpc,
 } from "./shared/rpc";
 import { STREAM_LABEL, isCoordinator, streamOpen } from "./shared/streams";
 
@@ -81,6 +82,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(streamUnarchiveRpc, unarchiveStream);
   server.handle(streamDeleteRpc, deleteStream);
   server.handle(inboxAnswerRpc, answerInbox);
+  server.handle(inboxListRpc, (input, context) => listInbox(input, context));
   const offUntagged = addUntaggedThreadCheck(server);
   const offPause = addPauseGuard(server);
   const offWaiting = addWaitingClear(server);

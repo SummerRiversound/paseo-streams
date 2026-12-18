@@ -2,9 +2,11 @@ import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import { type PluginHandlerContext, type PluginServerContext, defineAgentTool } from "@getpaseo/plugin/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ASK_TOOL, INBOX_KEY, RESOLVE_TOOL, type InboxQuestion, answerNote, questionsOf } from "../shared/inbox";
-import type { inboxAnswerRpc } from "../shared/rpc";
-import { STREAM_LABEL } from "../shared/streams";
+import { ASK_TOOL, INBOX_KEY, RESOLVE_TOOL, type InboxItem, type InboxQuestion, answerNote, inboxItems, questionsOf, sortInbox } from "../shared/inbox";
+import type { PullRequestLike } from "../shared/status";
+import type { inboxAnswerRpc, inboxListRpc } from "../shared/rpc";
+import { STREAM_LABEL, isCoordinator, streamTitle } from "../shared/streams";
+import { STREAMS_ROOT, listStreams } from "./folders";
 import { send } from "./notify";
 
 type Paseo = PluginHandlerContext["paseo"];
@@ -64,12 +66,18 @@ export function resolveTool() {
 
 /**
  * Sends the user's answer to the agent that waits on it. A coordinator question leaves the inbox at
- * once; a thread's waiting question clears when the answer starts its next turn.
+ * once, a permission when the agent hears the answer, and a thread's waiting question when the
+ * answer starts its next turn.
  */
 export async function answerInbox(
-  { agentId, questionId, answer }: RpcInput<typeof inboxAnswerRpc>,
+  { agentId, questionId, permissionId, answer }: RpcInput<typeof inboxAnswerRpc>,
   { paseo }: PluginHandlerContext,
 ): Promise<RpcOutput<typeof inboxAnswerRpc>> {
+  if (permissionId !== undefined) {
+    if (answer !== "allow" && answer !== "deny") throw new Error('A permission is answered with "allow" or "deny".');
+    await paseo.agents.ref(agentId).respondToPermission({ requestId: permissionId, response: { behavior: answer } });
+    return { ok: true };
+  }
   if (questionId === undefined) {
     await paseo.agents.ref(agentId).send(answer, { activeTurnBehavior: "queue" });
     return { ok: true };
@@ -80,4 +88,53 @@ export async function answerInbox(
   await writeQuestions(paseo, agentId, list.filter((entry) => entry.id !== questionId));
   await paseo.agents.ref(agentId).send(answerNote(item.question, answer), { activeTurnBehavior: "queue" });
   return { ok: true };
+}
+
+/** Every stream's inbox, or one stream's, read from the daemon's agents and workspaces. */
+export async function listInbox(
+  { stream: only }: RpcInput<typeof inboxListRpc>,
+  { paseo }: PluginHandlerContext,
+  root = STREAMS_ROOT,
+): Promise<RpcOutput<typeof inboxListRpc>> {
+  const now = Date.now();
+  const pulls = new Map<string, Promise<(PullRequestLike & { url: string }) | null>>();
+  const pullRequestOf = (workspaceId: string) => {
+    if (!pulls.has(workspaceId)) {
+      pulls.set(workspaceId, paseo.workspaces.ref(workspaceId).refresh().then((workspace) => workspace?.githubRuntime?.pullRequest ?? null));
+    }
+    return pulls.get(workspaceId)!;
+  };
+  const items: InboxItem[] = [];
+  for (const record of listStreams(root)) {
+    if (only !== undefined && record.name !== only) continue;
+    const { workspaceId: coordinatorWorkspaceId, coordinatorId } = record;
+    if (!coordinatorWorkspaceId || !coordinatorId) continue;
+    const coordinator = (await paseo.agents.ref(coordinatorId).refresh())?.agent;
+    const { entries } = await paseo.agents.list({
+      filter: { labels: { [STREAM_LABEL]: record.name }, includeBackground: true },
+      page: { limit: 200 },
+    });
+    const threads = [];
+    for (const { agent } of entries) {
+      if (agent.id === coordinatorId || isCoordinator(agent.labels) || !agent.workspaceId || agent.archivedAt) continue;
+      // Threads beside the coordinator share its workspace, whose pull request is not theirs.
+      const pr = agent.workspaceId === coordinatorWorkspaceId ? null : await pullRequestOf(agent.workspaceId);
+      const permission = agent.pendingPermissions?.at(-1);
+      threads.push({
+        id: agent.id,
+        title: agent.title ?? null,
+        workspaceId: agent.workspaceId,
+        status: agent.status,
+        attentionReason: agent.attentionReason ?? null,
+        lastActivityAt: agent.updatedAt,
+        metadata: agent.metadata ?? {},
+        lastError: agent.lastError ?? null,
+        permission: permission ? { id: permission.id, text: permission.title ?? permission.description ?? permission.name } : null,
+        pr,
+      });
+    }
+    const stream = { stream: record.name, streamTitle: streamTitle(record), coordinatorId, coordinatorWorkspaceId };
+    items.push(...inboxItems(stream, { title: coordinator?.title ?? null, metadata: coordinator?.metadata ?? {} }, threads, now));
+  }
+  return { items: sortInbox(items) };
 }

@@ -234,9 +234,42 @@ export const streamDeleteRpc = defineRpc({
   output: z.object({ ok: z.literal(true) }),
 });
 
-/** Sends the user's answer to the agent that waits on it: a coordinator's inbox question by id, or a thread's waiting question. */
+/** Sends the user's answer to the agent that waits on it: a coordinator's inbox question by id, a permission, or a thread's waiting question. */
 export const inboxAnswerRpc = defineRpc({
   name: "inbox.answer",
-  input: z.object({ agentId: z.string().min(1), questionId: z.string().min(1).optional(), answer: z.string().trim().min(1).max(4000) }),
+  input: z.object({
+    agentId: z.string().min(1),
+    questionId: z.string().min(1).optional(),
+    /** A pending permission; `answer` is then "allow" or "deny". */
+    permissionId: z.string().min(1).optional(),
+    answer: z.string().trim().min(1).max(4000),
+  }),
   output: z.object({ ok: z.literal(true) }),
+});
+
+const inboxItem = z.object({
+  id: z.string(),
+  kind: z.enum(["decision", "permission", "review", "failure"]),
+  stream: z.string(),
+  streamTitle: z.string(),
+  coordinatorId: z.string(),
+  coordinatorWorkspaceId: z.string(),
+  agentId: z.string(),
+  agentTitle: z.string().nullable(),
+  agentWorkspaceId: z.string(),
+  questionId: z.string().optional(),
+  permissionId: z.string().optional(),
+  text: z.string(),
+  why: z.string().optional(),
+  options: z.array(z.string()),
+  blocks: z.array(z.string()),
+  at: z.string(),
+  pr: z.object({ number: z.number().optional(), url: z.string().optional() }).optional(),
+});
+
+/** What waits on the user, in one stream or all of them, the items holding up the most threads first. */
+export const inboxListRpc = defineRpc({
+  name: "inbox.list",
+  input: z.object({ stream: z.string().optional() }),
+  output: z.object({ items: z.array(inboxItem) }),
 });
