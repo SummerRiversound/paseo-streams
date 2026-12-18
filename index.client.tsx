@@ -4,7 +4,7 @@ import { Text, View } from "react-native";
 import { Press, PulseDot } from "./client/motion";
 import { makeHeaderButtons } from "./client/header";
 import { messages } from "./client/i18n";
-import { goToStream, openInbox, streamPane } from "./client/navigate";
+import { SIDEBAR_VIEW, goToStream, openInbox, streamPane } from "./client/navigate";
 import { inboxPanelParams, makeInboxPanel } from "./client/inbox-view";
 import { makeThreadChrome } from "./client/thread-chrome";
 import { addThreadLines } from "./client/thread-line";
@@ -40,7 +40,7 @@ function makeStreamsItem(client: PluginClientContext) {
                 accessibilityRole="button"
                 accessibilityLabel={t("sidebar.toggleView")}
                 hitSlop={6}
-                onPress={() => void views.toggle("streams")}
+                onPress={() => void views.toggle(SIDEBAR_VIEW)}
               >
                 <Icon name="PanelLeft" size={14} color={theme.colors.foregroundMuted} />
               </Press>
@@ -67,7 +67,7 @@ export default function contribute(client: PluginClientContext) {
   client.addScreen({ id: "streams", title: messages.message("streams"), Component: makeStreamsScreen(client, sync) });
   client.addSidebarHeaderItem({ id: "streams", title: messages.message("streams"), Component: makeStreamsItem(client) });
   client.addSidebarView({
-    id: "streams",
+    id: SIDEBAR_VIEW,
     title: messages.message("streams"),
     description: messages.message("sidebarViewDescription"),
     Component: makeStreamsSidebarView(client),

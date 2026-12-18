@@ -5,7 +5,7 @@ import { Press } from "./motion";
 import { z } from "zod";
 import { threadFromFinishNotice, threadFromToolCall } from "../shared/thread-calls";
 import { STREAM_LABEL } from "../shared/streams";
-import { goToStream, openThread } from "./navigate";
+import { EmbeddedChat, goToStream, openThread } from "./navigate";
 import { messages } from "./i18n";
 
 const KIND = "stream-thread";
@@ -64,14 +64,17 @@ function makeThreadLine(client: PluginClientContext) {
 
     const open = () => {
       if (!threadId || !thread || !coordinator) return;
-      if (thread.workspaceId === coordinator.workspaceId) {
+      // The Streams screen shows the thread in place; apps without the embedded chat open it beside the coordinator.
+      if (coordinator.stream && (EmbeddedChat || thread.workspaceId !== coordinator.workspaceId)) {
+        goToStream(client, coordinator.stream, threadId);
+      } else if (thread.workspaceId === coordinator.workspaceId) {
         openThread(client, undefined, {
           threadId,
           threadWorkspaceId: thread.workspaceId,
           coordinatorId: agentId,
           coordinatorWorkspaceId: coordinator.workspaceId,
         });
-      } else if (coordinator.stream) goToStream(client, coordinator.stream, { id: threadId, workspaceId: thread.workspaceId });
+      }
     };
 
     const color = failed || thread?.status === "error" ? theme.colors.statusDanger : theme.colors.foregroundMuted;

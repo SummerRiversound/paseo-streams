@@ -6,7 +6,7 @@ import { messages } from "./i18n";
 type AddItem = PluginClientContext["addCommandCenterItem"];
 
 /**
- * One Command Center row per stream that opens its coordinator, so a stream is a search away.
+ * One Command Center row per stream that shows it on the Streams screen, so a stream is a search away.
  * Row ids are a counter, not the stream name, which may hold any characters.
  */
 export function makeStreamCommands(add: AddItem, open: (stream: string) => void) {

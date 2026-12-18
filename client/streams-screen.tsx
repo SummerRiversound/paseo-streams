@@ -1,4 +1,5 @@
 import {
+  type AgentRef,
   type PluginClientContext,
   type PluginHostNavigationActions,
   type PluginScreenProps,
@@ -9,10 +10,7 @@ import {
   useTranslation,
 } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
-import { AgentChat, Icon, Modal, WorkspaceRowBadge, useToast } from "@getpaseo/plugin/client/ui";
-
-// Undefined in Paseo apps older than the embedded chat; there a row opens the coordinator's own tab.
-const EmbeddedChat = AgentChat as typeof AgentChat | undefined;
+import { Icon, Modal, WorkspaceRowBadge, useToast } from "@getpaseo/plugin/client/ui";
 
 const SIDE_ICONS = { threads: "ListTree", inbox: "Inbox", summary: "LayoutGrid", artifacts: "FileText" } as const;
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -35,7 +33,9 @@ import {
 import { coordinatorStopped, isThreadOf, streamTitle } from "../shared/streams";
 import { type Group, agoParts } from "../shared/status";
 import { useStreamThreads } from "./stream-threads";
-import { openInbox, openThread, showStream } from "./navigate";
+import { EmbeddedChat, SIDEBAR_VIEW, goToStream, openInbox, openThread, showStream } from "./navigate";
+import { Mark, ResolveButton, makeStyles as makeSidebarStyles } from "./sidebar-rows";
+import { setPicked } from "./selection";
 import { AllStreamsInbox, InboxCards } from "./inbox";
 import { Press } from "./motion";
 import { NewStreamDialog } from "./new-stream-dialog";
@@ -167,6 +167,8 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     factLine: { borderTopWidth: 1, borderTopColor: c.border },
     modalButtons: { flexDirection: "row" as const, gap: 8 },
     back: { flexDirection: "row" as const, alignItems: "center" as const, gap: 4, alignSelf: "flex-start" as const, minHeight: 32 },
+    threadHead: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, height: 36, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: c.border },
+    threadTitle: { color: c.foreground, fontSize: 14, fontWeight: "600" as const, flexShrink: 1 },
   };
 }
 
@@ -212,6 +214,27 @@ function useStreamActivity(stream: StreamRecord | undefined) {
   const last = [coordinator?.lastActivityAt, latestThreadAt].filter((at): at is string => Boolean(at)).sort().at(-1);
   const count = (group: Group) => threads.ordered.find((entry) => entry.group === group)?.items.length ?? 0;
   return { coordinator, ...threads, last, waiting: count("waiting"), working: count("working") };
+}
+
+/** A thread found by id across hosts, as the sidebar finds it, for its title, host and workspace. */
+function useThreadAgent(threadId: string | undefined) {
+  const [ref] = useAgents({ where: (agent) => Boolean(threadId) && agent.id === threadId });
+  return useAgent(ref ?? "", (agent) => ({ ref: agent.ref, title: agent.title ?? agent.id, workspace: agent.workspace }));
+}
+
+/** Whether Paseo's sidebar shows the Streams view, which lists the same streams as the screen's left column. */
+function useSidebarShowsStreams(client: PluginClientContext): boolean {
+  // Hosts before 0.21 have no sidebar view controller.
+  const views = client.sidebarView as PluginClientContext["sidebarView"] | undefined;
+  const [shown, setShown] = useState(() => views?.isActive(SIDEBAR_VIEW) ?? false);
+  useEffect(() => {
+    if (!views) return;
+    const update = () => setShown(views.isActive(SIDEBAR_VIEW));
+    update();
+    const off = views.subscribe(update);
+    return () => void off();
+  }, [views]);
+  return shown;
 }
 
 function useStreamsChanged(onStreamsChanged: () => void) {
@@ -425,6 +448,55 @@ function Header(props: { title: string; sub: string; styles: Styles; children?: 
   );
 }
 
+/** Above a thread shown in place of the coordinator chat: the way back, what the thread is, and its actions. */
+function ThreadHeader(props: {
+  thread: { ref: AgentRef; title: string } | null;
+  group: Group | undefined;
+  pullRequest: number | undefined;
+  onBack: () => void;
+  onOpen: () => void;
+  theme: PluginTheme;
+  styles: Styles;
+}) {
+  const { thread, group, pullRequest, onBack, onOpen, theme, styles } = props;
+  const { t } = useTranslation(messages);
+  const sidebar = useMemo(() => makeSidebarStyles(theme), [theme]);
+  const muted = theme.colors.foregroundMuted;
+  // Beside an open side pane the chat column can be narrow: keep the title and both actions, drop labels.
+  const [narrow, setNarrow] = useState(false);
+  return (
+    <View style={styles.threadHead} onLayout={(event) => setNarrow(event.nativeEvent.layout.width < 560)}>
+      <Press accessibilityRole="button" accessibilityLabel={t("chrome.backToCoordinator")} style={styles.sideHeadButton} onPress={onBack}>
+        <Icon name="ArrowLeft" size={14} color={muted} />
+        <Text style={styles.tabText}>{t("coordinator")}</Text>
+      </Press>
+      {thread ? (
+        <>
+          {group ? <Mark group={group} theme={theme} styles={sidebar} /> : null}
+          <Text style={[styles.threadTitle, { flexShrink: 1, minWidth: 0 }]} numberOfLines={1}>
+            {thread.title}
+          </Text>
+          {group && !narrow ? <Text style={styles.muted} numberOfLines={1}>{t(`group.${group}`)}</Text> : null}
+          {pullRequest ? <Text style={styles.muted}>{`#${pullRequest}`}</Text> : null}
+          <View style={[styles.buttons, { marginLeft: "auto", flexShrink: 0 }]}>
+            {narrow ? (
+              <View style={styles.sideHeadButton}>
+                <ResolveButton reference={thread.ref} resolved={group === "resolved"} theme={theme} />
+              </View>
+            ) : (
+              <ResolveButton reference={thread.ref} resolved={group === "resolved"} theme={theme} style={styles.sideHeadButton} />
+            )}
+            <Press accessibilityRole="button" accessibilityLabel={t("chrome.openInWorkspace")} style={styles.sideHeadButton} onPress={onOpen}>
+              <Icon name="ExternalLink" size={14} color={muted} />
+              {narrow ? null : <Text style={styles.tabText}>{t("chrome.openInWorkspace")}</Text>}
+            </Press>
+          </View>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
 function Metric({ label, value, color, styles }: { label: string; value: string; color?: string; styles: Styles }) {
   return (
     <View style={styles.metric}>
@@ -453,13 +525,16 @@ function LivePreview(props: {
   onConfirm: (kind: Confirm) => void;
   onBringIn: () => void;
   onOpen: OpenStream;
+  /** The thread shown in place of the coordinator chat. */
+  thread: string | undefined;
+  onThread: (thread: string | null) => void;
   onStreamsChanged: () => void;
   navigation: Navigation;
   theme: PluginTheme;
   compact: boolean;
   styles: Styles;
 }) {
-  const { client, stream, stopped, tab, onTab, side, onSide, wide, onWide, onConfirm, onBringIn, onOpen, onStreamsChanged, navigation, theme, compact, styles } = props;
+  const { client, stream, stopped, tab, onTab, side, onSide, wide, onWide, onConfirm, onBringIn, onOpen, thread, onThread, onStreamsChanged, navigation, theme, compact, styles } = props;
   const { t } = useTranslation(messages);
   const toast = useToast();
   const changed = useStreamsChanged(onStreamsChanged);
@@ -488,13 +563,24 @@ function LivePreview(props: {
   // compact layout has no room beside the chat, so there every tab stays.
   const tabs: readonly Tab[] = chatting && compact ? TABS : visibleTabs(chatting);
   const shown: Tab = tabs.includes(tab) ? tab : chatting ? "chat" : "summary";
-  const openRow = (threadId: string, threadWorkspaceId: string) =>
+  const openInWorkspace = (threadId: string, threadWorkspaceId: string) =>
     openThread(client, navigation, {
       threadId,
       threadWorkspaceId,
       coordinatorId: stream.coordinatorId ?? "",
       coordinatorWorkspaceId: workspaceId,
     });
+  // A thread opens in place of the coordinator chat; with no chat to show it in, in its workspace.
+  const openRow = (threadId: string, threadWorkspaceId: string) =>
+    chatting ? onThread(threadId) : openInWorkspace(threadId, threadWorkspaceId);
+  const threadAgent = useThreadAgent(thread);
+  const threadGroup = thread ? activity.ordered.find((entry) => entry.items.some((ref) => ref.id === thread))?.group : undefined;
+  // A thread asked for from elsewhere (a chat line, the sidebar) while there is no chat opens in its workspace.
+  useEffect(() => {
+    if (!thread || chatting || !threadAgent) return;
+    onThread(null);
+    openInWorkspace(thread, threadAgent.workspace.id);
+  }, [thread, chatting, threadAgent?.workspace.id]);
   const openWorkspace = () => navigation?.openWorkspace({ workspaceId });
   const paused = Boolean(stream.pausedAt);
   const artifacts = files.data?.artifacts ?? [];
@@ -531,12 +617,14 @@ function LivePreview(props: {
               theme={theme}
               onSelect={(item) => openInbox(client, navigation, { workspaceId: item.coordinatorWorkspaceId, coordinatorId: item.coordinatorId, item: item.id })}
               onOpenAgent={(item) =>
-                openThread(client, navigation, {
-                  threadId: item.agentId,
-                  threadWorkspaceId: item.agentWorkspaceId,
-                  coordinatorId: item.coordinatorId,
-                  coordinatorWorkspaceId: item.coordinatorWorkspaceId,
-                })
+                EmbeddedChat
+                  ? goToStream(client, item.stream, item.agentId)
+                  : openThread(client, navigation, {
+                      threadId: item.agentId,
+                      threadWorkspaceId: item.agentWorkspaceId,
+                      coordinatorId: item.coordinatorId,
+                      coordinatorWorkspaceId: item.coordinatorWorkspaceId,
+                    })
               }
             />
             {workspaceId ? <ArtifactsRow files={artifacts} theme={theme} workspaceId={workspaceId} onOpened={openWorkspace} /> : null}
@@ -704,7 +792,29 @@ function LivePreview(props: {
         ) : (
           <View style={styles.chatRow}>
             <View style={styles.chat}>
-              <EmbeddedChat agentId={stream.coordinatorId} />
+              {thread ? (
+                <>
+                  <ThreadHeader
+                    thread={threadAgent}
+                    group={threadGroup}
+                    pullRequest={threadAgent ? (activity.pullRequests[threadAgent.workspace.id]?.number ?? undefined) : undefined}
+                    onBack={() => onThread(null)}
+                    onOpen={() => (threadAgent ? openInWorkspace(thread, threadAgent.workspace.id) : undefined)}
+                    theme={theme}
+                    styles={styles}
+                  />
+                  {/* Waits for the thread's host, so a thread on another host does not open on this one. */}
+                  <View style={{ flex: 1 }}>
+                    {threadAgent ? (
+                      <EmbeddedChat key={thread} agentId={thread} hostId={threadAgent.ref.hostId} />
+                    ) : (
+                      <Text style={[styles.note, { padding: 12 }]}>{t("loading")}</Text>
+                    )}
+                  </View>
+                </>
+              ) : (
+                <EmbeddedChat agentId={stream.coordinatorId} />
+              )}
             </View>
             {side && !compact ? (
               <View style={styles.side}>
@@ -871,11 +981,17 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
     const archivedQuery = useQuery({ queryKey: ["streams", "archived"], queryFn: () => readArchived({}) });
     const live = query.data?.streams ?? [];
     const archived = archivedQuery.data?.streams ?? [];
-    const selection = query.data ? selectionFor(live, archived, chosen) : null;
+    // The sidebar's Streams view lists the same streams, so wide layouts drop the left column beside it.
+    const listHidden = useSidebarShowsStreams(client) && !compact;
+    // Without the list there is no first stream to fall back on; "Pick a stream" points at the sidebar.
+    const selection = query.data && (chosen || !listHidden) ? selectionFor(live, archived, chosen) : null;
     const liveStream = selection?.kind === "live" ? live.find((stream) => stream.name === selection.name) : undefined;
     const archivedStream = selection?.kind === "archived" ? archived.find((stream) => stream.folder === selection.folder) : undefined;
     const stopped = useCoordinatorStopped(liveStream);
     const pane = paneFor(selection, stopped);
+    const thread = selection?.kind === "live" ? selection.thread : undefined;
+    useEffect(() => setPicked({ stream: liveStream?.name ?? null, thread: thread ?? null }), [liveStream?.name, thread]);
+    useEffect(() => () => setPicked({ stream: null, thread: null }), []);
 
     const openStream: OpenStream = (stream) => {
       if (!stream.workspaceId || !stream.coordinatorId) return;
@@ -887,27 +1003,9 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
       setPreviewing(true);
     };
 
-    // Buttons without navigation (the header menu, a thread's header and pills, chat lines) open this
-    // screen with { open: <stream>, thread?, threadWorkspace?, at }, and it navigates for them.
-    const opened = useRef<string | null>(null);
-    useEffect(() => {
-      const target = params.open;
-      const key = `${target}|${params.thread ?? ""}|${params.at ?? ""}`;
-      if (!target || opened.current === key || !query.data) return;
-      const stream = query.data.streams.find((candidate) => candidate.name === target);
-      if (!stream?.workspaceId || !stream.coordinatorId) return;
-      opened.current = key;
-      if (params.thread && params.threadWorkspace) {
-        openThread(client, navigation, {
-          threadId: params.thread,
-          threadWorkspaceId: params.threadWorkspace,
-          coordinatorId: stream.coordinatorId,
-          coordinatorWorkspaceId: stream.workspaceId,
-        });
-      } else openStream(stream);
-    });
-
-    // { select: <stream>, tab?, confirm?, at } previews a stream, on a tab, or asks to archive or delete it.
+    // { select: <stream>, thread?, tab?, confirm?, at } previews a stream, on a tab or with a thread in
+    // place of its coordinator chat, or asks to archive or delete it. Buttons without navigation (the
+    // header menu, a thread's header and pills, chat lines) come here this way too.
     const selected = useRef<string | null>(null);
     useEffect(() => {
       const target = selectionFromParams(params);
@@ -1003,6 +1101,11 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
             onConfirm={setConfirm}
             onBringIn={() => setBringingIn(true)}
             onOpen={openStream}
+            thread={thread}
+            onThread={(next) => {
+              setChosen(next ? { kind: "live", name: liveStream.name, thread: next } : { kind: "live", name: liveStream.name });
+              if (next) setTab("chat");
+            }}
             onStreamsChanged={onStreamsChanged}
             navigation={navigation}
             theme={theme}
@@ -1019,7 +1122,7 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
       <View style={styles.screen}>
         {compact ? (previewing && selection ? rightPane : leftPane) : (
           <>
-            {leftPane}
+            {listHidden ? null : leftPane}
             {rightPane}
           </>
         )}

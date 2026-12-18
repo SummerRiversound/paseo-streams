@@ -98,3 +98,16 @@ test("beside a chat the tab bar keeps only what cannot open beside it", () => {
   assert.deepEqual(visibleTabs(true), ["chat", "usage", "settings"]);
   assert.deepEqual(visibleTabs(false), ["summary", "threads", "artifacts", "usage", "settings"]);
 });
+
+test("params that select a stream and a thread open that thread on the Chat tab", () => {
+  const params = selectParams("checkout", { thread: "agent-7" });
+  assert.equal(params.thread, "agent-7");
+  assert.equal(tabFromParam(params.tab), "chat");
+  assert.deepEqual(selectionFromParams(params), { kind: "live", name: "checkout", thread: "agent-7" });
+});
+
+test("params that select only a stream show its coordinator, with no thread", () => {
+  const params = selectParams("checkout", { tab: "chat" });
+  assert.equal(params.thread, undefined);
+  assert.deepEqual(selectionFromParams(params), { kind: "live", name: "checkout" });
+});
