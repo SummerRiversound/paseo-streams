@@ -177,3 +177,14 @@ export function notificationTarget(
   if (!item || !record.coordinatorId || !record.workspaceId) return undefined;
   return { stream: record.name, coordinatorId: record.coordinatorId, workspaceId: record.workspaceId, item };
 }
+
+/** The streams an inbox list holds, each once with its item count, in list order. */
+export function inboxStreams(items: readonly { stream: string; streamTitle: string }[]): { stream: string; title: string; count: number }[] {
+  const streams = new Map<string, { stream: string; title: string; count: number }>();
+  for (const item of items) {
+    const entry = streams.get(item.stream) ?? { stream: item.stream, title: item.streamTitle, count: 0 };
+    entry.count += 1;
+    streams.set(item.stream, entry);
+  }
+  return [...streams.values()];
+}

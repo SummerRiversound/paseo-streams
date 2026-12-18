@@ -8,7 +8,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addWaitingClear, waitingTool } from "../server/waiting";
-import { INBOX_KEY, type InboxThread, WAITING_OPTIONS_KEY, inboxFilter, inboxItems, nextAfterAnswer, notificationTarget, questionsOf, waitingOptionsOf } from "../shared/inbox";
+import { INBOX_KEY, type InboxThread, WAITING_OPTIONS_KEY, inboxFilter, inboxItems, inboxStreams, nextAfterAnswer, notificationTarget, questionsOf, waitingOptionsOf } from "../shared/inbox";
 import { ROLE_LABEL, STREAM_LABEL } from "../shared/streams";
 import { RESOLUTION_KEY, WAITING_KEY } from "../shared/status";
 import { fakePaseo } from "./fakes/paseo";
@@ -192,4 +192,12 @@ test("a notification about an inbox item carries the stream's coordinator and th
   assert.deepEqual(notificationTarget(record, "decision:t1"), { stream: "storefront", coordinatorId: "coord", workspaceId: "ws", item: "decision:t1" });
   assert.equal(notificationTarget({ name: "storefront" }, "decision:t1"), undefined);
   assert.equal(notificationTarget(record, undefined), undefined);
+});
+
+test("the all-streams inbox offers each stream that has items once, in the order its first item appears", () => {
+  const item = (stream: string) => ({ stream, streamTitle: stream.toUpperCase() });
+  assert.deepEqual(inboxStreams([item("b"), item("a"), item("b")]), [
+    { stream: "b", title: "B", count: 2 },
+    { stream: "a", title: "A", count: 1 },
+  ]);
 });

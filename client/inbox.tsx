@@ -2,9 +2,9 @@ import { openExternalUrl, usePaseo, useRpc, useTranslation } from "@getpaseo/plu
 import { WorkspaceRowBadge, useToast } from "@getpaseo/plugin/client/ui";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
-import type { InboxItem, InboxKind } from "../shared/inbox";
+import { type InboxItem, type InboxKind, inboxStreams } from "../shared/inbox";
 import { inboxAnswerRpc, inboxListRpc } from "../shared/rpc";
 import { RESOLUTION_KEY, agoParts } from "../shared/status";
 import { Press } from "./motion";
@@ -82,10 +82,10 @@ export function itemText(t: Translate, item: InboxItem): string {
   return item.text || (item.kind === "failure" ? t("summary.failed") : t("summary.approval"));
 }
 
-export function itemFrom(t: Translate, item: InboxItem): string {
+export function itemFrom(t: Translate, item: InboxItem, withStream = false): string {
   const name = item.agentId === item.coordinatorId ? t("inbox.coordinator") : (item.agentTitle ?? t("usage.untitled"));
   const age = agoParts(Date.now() - Date.parse(item.at));
-  const parts = [name, t(`age.${age.unit}`, { n: age.n })];
+  const parts = [...(withStream ? [item.streamTitle] : []), name, t(`age.${age.unit}`, { n: age.n })];
   if (item.blocks.length > 0) parts.push(t("inbox.blocks", { count: item.blocks.length }));
   return parts.join(" · ");
 }
@@ -152,8 +152,9 @@ export function InboxCard(props: {
   theme: PluginTheme;
   onSelect: (item: InboxItem) => void;
   onOpenAgent: (item: InboxItem) => void;
+  withStream?: boolean;
 }) {
-  const { item, theme, onSelect, onOpenAgent } = props;
+  const { item, theme, onSelect, onOpenAgent, withStream } = props;
   const { t } = useTranslation(messages);
   const styles = useMemo(() => makeInboxStyles(theme), [theme]);
   const text = itemText(t, item);
@@ -163,7 +164,7 @@ export function InboxCard(props: {
         <View style={styles.top}>
           <KindBadge kind={item.kind} />
           <Text style={styles.meta} numberOfLines={1}>
-            {itemFrom(t, item)}
+            {itemFrom(t, item, withStream)}
           </Text>
         </View>
         <Text style={[styles.text, { marginTop: 6 }]} numberOfLines={4}>
@@ -193,6 +194,52 @@ export function InboxCards(props: {
     <View style={{ gap: 8 }}>
       {items.map((item) => (
         <InboxCard key={item.id} item={item} theme={theme} onSelect={onSelect} onOpenAgent={onOpenAgent} />
+      ))}
+    </View>
+  );
+}
+
+/** Every stream's inbox in one list, items holding up the most threads first, with a stream filter. */
+export function AllStreamsInbox(props: {
+  theme: PluginTheme;
+  onSelect: (item: InboxItem) => void;
+  onOpenAgent: (item: InboxItem) => void;
+}) {
+  const { theme, onSelect, onOpenAgent } = props;
+  const { t } = useTranslation(messages);
+  const { items, loading, error } = useInbox();
+  const [only, setOnly] = useState<string | null>(null);
+  const streams = inboxStreams(items);
+  const shown = only ? items.filter((item) => item.stream === only) : items;
+  const c = theme.colors;
+  const muted = { color: c.foregroundMuted, fontSize: 13 };
+  const chip = (key: string, label: string, on: boolean, onPress: () => void) => (
+    <Press
+      key={key}
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      style={[
+        { paddingHorizontal: 10, minHeight: 28, borderRadius: 14, borderWidth: 1, borderColor: c.border, justifyContent: "center" as const },
+        on && { backgroundColor: c.surface2, borderColor: c.foregroundMuted },
+      ]}
+      onPress={onPress}
+    >
+      <Text style={{ color: c.foreground, fontSize: 12 }}>{label}</Text>
+    </Press>
+  );
+  if (error) return <Text style={muted}>{t("inbox.readError", { message: error.message })}</Text>;
+  if (loading) return <Text style={muted}>{t("loading")}</Text>;
+  if (items.length === 0) return <Text style={muted}>{t("inbox.empty")}</Text>;
+  return (
+    <View style={{ gap: 8 }}>
+      {streams.length > 1 ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          {chip("all", t("inbox.allStreams", { count: items.length }), only === null, () => setOnly(null))}
+          {streams.map((entry) => chip(entry.stream, `${entry.title} ${entry.count}`, only === entry.stream, () => setOnly(entry.stream)))}
+        </View>
+      ) : null}
+      {shown.map((item) => (
+        <InboxCard key={item.id} item={item} theme={theme} onSelect={onSelect} onOpenAgent={onOpenAgent} withStream />
       ))}
     </View>
   );
