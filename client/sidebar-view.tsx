@@ -18,7 +18,7 @@ import type { Group } from "../shared/status";
 import { streamTitle } from "../shared/streams";
 import { ringColor, useStreamThreads } from "./stream-threads";
 import { Chevron, Press, PulseDot } from "./motion";
-import { openThread } from "./navigate";
+import { openThread, streamPane } from "./navigate";
 import { messages } from "./i18n";
 
 type Styles = ReturnType<typeof makeStyles>;
@@ -101,6 +101,7 @@ function StreamItem(props: {
     id: agent.id,
     parentAgentId: agent.parentAgentId,
     labels: agent.labels,
+    workspace: agent.workspace,
   }));
   const { ordered } = useStreamThreads(coordinator);
   // Same place as the Threads panel opens it: beside the Threads list, or the thread's own worktree workspace.
@@ -115,10 +116,17 @@ function StreamItem(props: {
       navigation.openWorkspace(workspace);
     } else navigation.openAgent(reference);
   };
+  // Like Open on the Streams screen: the coordinator chat with the Overview pane beside it, not a bare chat.
+  const openStream = () => {
+    if (!coordinator) return setOpen((value) => !value);
+    streamPane(client.workspaceLayout(coordinator.workspace.id), coordinator.id);
+    navigation.openWorkspace(coordinator.workspace);
+    setOpen(true);
+  };
   const waiting = ordered.find((entry) => entry.group === "waiting")?.items.length ?? 0;
   return (
     <View>
-      {/* The chevron shows the threads; the name opens the stream's own coordinator in one press. */}
+      {/* The chevron shows the threads; the name opens the stream's coordinator chat and Overview pane in one press. */}
       <View style={[styles.row, { paddingHorizontal: 0, gap: 0 }]}>
         <Press
           hoverStyle={styles.hover}
@@ -139,11 +147,7 @@ function StreamItem(props: {
               : t("sidebar.openCoordinator", { name: streamTitle(stream) })
           }
           style={[styles.row, { flex: 1, paddingLeft: 2 }, coordinator && activeKey === coordinator.ref.key && styles.selected]}
-          onPress={() => {
-            if (!coordinator) return setOpen((value) => !value);
-            navigation.openAgent(coordinator.ref);
-            setOpen(true);
-          }}
+          onPress={openStream}
         >
           <Text style={styles.label} numberOfLines={1}>
             {streamTitle(stream)}
@@ -158,7 +162,7 @@ function StreamItem(props: {
             accessibilityRole="button"
             accessibilityLabel={t("sidebar.openCoordinator", { name: streamTitle(stream) })}
             style={[styles.row, { paddingLeft: 32 }, activeKey === coordinator.ref.key && styles.selected]}
-            onPress={() => navigation.openAgent(coordinator.ref)}
+            onPress={openStream}
           >
             <View style={[styles.dot, { backgroundColor: theme.colors.accent }]} />
             <Text style={styles.label}>{t("coordinator")}</Text>
