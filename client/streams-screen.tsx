@@ -33,16 +33,17 @@ import {
 import { coordinatorStopped, isThreadOf, streamTitle } from "../shared/streams";
 import { type Group, agoParts } from "../shared/status";
 import { useStreamThreads } from "./stream-threads";
-import { EmbeddedChat, SIDEBAR_VIEW, goToStream, openInbox, openThread, showStream } from "./navigate";
+import { EmbeddedChat, SIDEBAR_VIEW, openInbox, openThread, showStream } from "./navigate";
 import { Mark, ResolveButton, makeStyles as makeSidebarStyles } from "./sidebar-rows";
 import { setPicked } from "./selection";
-import { AllStreamsInbox, InboxCards, useInbox } from "./inbox";
+import { InboxRows, useInbox } from "./inbox";
+import { StatusBar } from "./sidebar-view";
 import { Press } from "./motion";
 import { NewStreamDialog } from "./new-stream-dialog";
 import { BringInPicker } from "./bring-in";
 import { ArtifactsRow, ContextTab, useStreamFiles } from "./files";
 import { ThreadGroups } from "./threads";
-import { EmptyNote, TAB_BODY_MAX_WIDTH } from "./list-parts";
+import { EmptyNote, SectionHeader, TAB_BODY_MAX_WIDTH } from "./list-parts";
 import { StreamSettings, StreamUsage } from "./stream-settings";
 import {
   type Confirm,
@@ -164,19 +165,15 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     tabOn: { borderBottomColor: c.foreground },
     tabText: { color: c.foregroundMuted, fontSize: 13 },
     tabTextOn: { color: c.foreground },
-    metrics: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 10, marginVertical: 4 },
-    metric: {
-      flexGrow: 1,
-      flexBasis: compact ? ("40%" as const) : 0,
-      padding: 12,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface1,
-    },
-    // Beside the chat the pane is too narrow for four tiles in a row, so they go two by two.
-    metricNarrow: { flexBasis: "40%" as const },
-    metricValue: { color: c.foreground, fontSize: 20, fontWeight: "600" as const, marginTop: 2 },
+    // Summary's status line: label over value, no boxes; an item that does not fit goes to the next line.
+    statusLine: { flexDirection: "row" as const, flexWrap: "wrap" as const, columnGap: 32, rowGap: 8 },
+    statusValue: { color: c.foreground, fontSize: 20, fontWeight: "600" as const, fontVariant: ["tabular-nums" as const] },
+    // The sidebar's status bar, full width here.
+    statusBar: { marginLeft: 0, marginRight: 0, marginTop: 12, marginBottom: 0 },
+    chip: { backgroundColor: c.surface2, borderRadius: 4, paddingHorizontal: 5 },
+    chipText: { color: c.foregroundMuted, fontSize: 11, fontVariant: ["tabular-nums" as const] },
+    // How many items wait on you, beside the Inbox button.
+    waitingCount: { color: c.statusWarning, fontSize: 12, fontVariant: ["tabular-nums" as const] },
     callout: { gap: 6, padding: 14, borderRadius: 8, borderWidth: 1, backgroundColor: c.surface1, alignItems: "flex-start" as const },
     calloutLabel: { fontSize: 12, fontWeight: "600" as const },
     body: { color: c.foreground, fontSize: 14 },
@@ -595,13 +592,13 @@ function ThreadHeader(props: {
   );
 }
 
-function Metric({ label, value, color, narrow, styles }: { label: string; value: string; color?: string; narrow: boolean; styles: Styles }) {
+/** One item of Summary's status line: a 12px label over a 20px value, and an optional reason under it. */
+function StatusItem({ label, value, color, note, styles }: { label: string; value: string; color?: string; note?: string; styles: Styles }) {
   return (
-    <View style={[styles.metric, narrow && styles.metricNarrow]}>
+    <View style={{ flexShrink: 1 }}>
       <Text style={styles.muted}>{label}</Text>
-      <Text style={[styles.metricValue, color ? { color } : null]} numberOfLines={1}>
-        {value}
-      </Text>
+      <Text style={[styles.statusValue, color ? { color } : null]}>{value}</Text>
+      {note ? <Text style={styles.muted}>{note}</Text> : null}
     </View>
   );
 }
@@ -636,6 +633,7 @@ function LivePreview(props: {
   const { t, locale } = useTranslation(messages);
   const toast = useToast();
   const changed = useStreamsChanged(onStreamsChanged);
+  const sidebarStyles = useMemo(() => makeSidebarStyles(theme), [theme]);
   const activity = useStreamActivity(stream);
   const waitingOnYou = useInbox(stream.name).items.length;
   // The tab bar's width, the tabs' width and the side buttons' width with their names; the buttons
@@ -691,8 +689,34 @@ function LivePreview(props: {
   const artifacts = files.data?.artifacts ?? [];
   const sideLabel = (name: Side) => (name === "inbox" ? t("inbox.tab") : name === "threads" ? t("threads") : name === "artifacts" ? t("artifacts") : t("tab.summary"));
   const inboxLabel = waitingOnYou ? t("inbox.tabCount", { count: waitingOnYou }) : t("inbox.tab");
-  // What a side button shows: the Inbox carries how many items wait on you, as the Overview pane's tab does.
-  const sideText = (name: Side) => (name === "inbox" ? inboxLabel : sideLabel(name));
+  // The pane's title; the Inbox's carries its count.
+  const paneTitle = (name: Side) => (
+    <>
+      <Text style={styles.sideTitle}>{sideLabel(name)}</Text>
+      {name === "inbox" ? (
+        <View style={styles.chip}>
+          <Text style={styles.chipText}>{waitingOnYou}</Text>
+        </View>
+      ) : null}
+    </>
+  );
+  // Beside a chat, Summary's links open the other panes; elsewhere they go to a tab, the inbox to its wide view.
+  const besideChat = chatting && !compact;
+  const seeInbox = () =>
+    besideChat
+      ? onSide("inbox")
+      : workspaceId && stream.coordinatorId
+        ? openInbox(client, navigation, { workspaceId, coordinatorId: stream.coordinatorId })
+        : onTab("inbox");
+  const inboxRows = (limit?: number) => (
+    <InboxRows
+      stream={stream.name}
+      theme={theme}
+      limit={limit}
+      onSelect={(item) => openInbox(client, navigation, { workspaceId, coordinatorId: stream.coordinatorId ?? "", item: item.id })}
+      onOpenAgent={(item) => openRow(item.agentId, item.agentWorkspaceId)}
+    />
+  );
   const tabLabel = (name: Tab) =>
     name === "threads"
       ? t("tab.threads", { count: activity.total })
@@ -707,47 +731,55 @@ function LivePreview(props: {
     switch (name) {
       case "summary":
         return (
-          <>
-            <View style={styles.metrics}>
-              <Metric
+          <View style={!beside && styles.tabBody}>
+            <View style={styles.statusLine}>
+              <StatusItem
                 label={t("preview.needsReply")}
                 value={String(activity.waiting)}
                 color={activity.waiting ? theme.colors.statusWarning : undefined}
-                narrow={beside}
                 styles={styles}
               />
-              <Metric label={t("group.working")} value={String(activity.working)} narrow={beside} styles={styles} />
-              <Metric
+              <StatusItem label={t("group.working")} value={String(activity.working)} styles={styles} />
+              <StatusItem
                 label={t("preview.cost")}
-                value={usage.data ? formatUsd(usage.data.totalUsd, locale) : usage.isPending ? "…" : "—"}
-                narrow={beside}
-                styles={styles}
-              />
-              <Metric
-                label={t("preview.lastActivity")}
-                value={activity.last ? t("screen.lastActivity", { age: ago(t, activity.last) }) : "—"}
-                narrow={beside}
+                value={usage.data ? formatUsd(usage.data.totalUsd, locale) : usage.error ? "—" : "…"}
+                note={usage.error && !usage.data ? t("usage.error", { message: usage.error.message }) : undefined}
                 styles={styles}
               />
             </View>
-            <AllStreamsInbox
-              current={{ stream: stream.name, title }}
+            <StatusBar ordered={activity.ordered} theme={theme} styles={sidebarStyles} style={styles.statusBar} />
+            {activity.last ? (
+              <Text style={[styles.muted, { marginTop: 8 }]}>
+                {`${t("preview.lastActivity")} ${t("screen.lastActivity", { age: ago(t, activity.last) })}`}
+              </Text>
+            ) : null}
+            <SectionHeader
+              title={t("group.waiting")}
+              count={waitingOnYou}
+              action={waitingOnYou > 0 ? { label: t("files.seeAll"), accessibilityLabel: t("preview.seeAllInbox"), onPress: seeInbox } : undefined}
               theme={theme}
-              onSelect={(item) => openInbox(client, navigation, { workspaceId: item.coordinatorWorkspaceId, coordinatorId: item.coordinatorId, item: item.id })}
-              onOpenAgent={(item) =>
-                EmbeddedChat
-                  ? goToStream(client, item.stream, item.agentId)
-                  : openThread(client, navigation, {
-                      threadId: item.agentId,
-                      threadWorkspaceId: item.agentWorkspaceId,
-                      coordinatorId: item.coordinatorId,
-                      coordinatorWorkspaceId: item.coordinatorWorkspaceId,
-                    })
-              }
             />
+            {inboxRows(3)}
+            <SectionHeader title={t("threads")} count={activity.total} theme={theme} />
+            {activity.total ? (
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={t("preview.openThreads")}
+                pressScale={1}
+                style={{ alignSelf: "flex-start", maxWidth: "100%" }}
+                onPress={() => (tabs.includes("threads") ? onTab("threads") : onSide("threads"))}
+              >
+                <Text style={styles.muted} numberOfLines={1}>
+                  {activity.ordered.map(({ group, items }) => `${t(`group.${group}`)} ${items.length}`).join(" · ")}
+                </Text>
+              </Press>
+            ) : (
+              <EmptyNote icon="ListTree" text={t("screen.noThreads")} theme={theme} />
+            )}
             {workspaceId ? (
               <ArtifactsRow
                 files={artifacts}
+                title={t("preview.recentArtifacts")}
                 theme={theme}
                 workspaceId={workspaceId}
                 onOpened={openWorkspace}
@@ -755,7 +787,7 @@ function LivePreview(props: {
                 onSeeAll={() => (tabs.includes("artifacts") ? onTab("artifacts") : onSide("artifacts"))}
               />
             ) : null}
-          </>
+          </View>
         );
       case "threads":
         return (
@@ -807,14 +839,7 @@ function LivePreview(props: {
           </View>
         );
       case "inbox":
-        return (
-          <InboxCards
-            stream={stream.name}
-            theme={theme}
-            onSelect={(item) => openInbox(client, navigation, { workspaceId, coordinatorId: stream.coordinatorId ?? "", item: item.id })}
-            onOpenAgent={(item) => openRow(item.agentId, item.agentWorkspaceId)}
-          />
-        );
+        return <View style={!beside && styles.tabBody}>{inboxRows()}</View>;
       default:
         return null;
     }
@@ -912,9 +937,8 @@ function LivePreview(props: {
             }}
           >
             {SIDES.map((name) => {
-              const label = sideLabel(name);
+              const label = name === "inbox" ? inboxLabel : sideLabel(name);
               const on = side === name;
-              const colour = on ? theme.colors.foreground : name === "inbox" && waitingOnYou ? theme.colors.statusWarning : theme.colors.foregroundMuted;
               return (
                 <Press
                   key={name}
@@ -924,12 +948,9 @@ function LivePreview(props: {
                   style={[styles.sideButton, on && styles.sideButtonOn]}
                   onPress={() => onSide(toggleSide(side, name))}
                 >
-                  <Icon name={SIDE_ICONS[name]} size={14} color={colour} />
-                  {iconsOnly ? (
-                    name === "inbox" && waitingOnYou ? <Text style={[styles.tabText, { color: colour }]}>{waitingOnYou}</Text> : null
-                  ) : (
-                    <Text style={[styles.tabText, on && styles.tabTextOn]}>{sideText(name)}</Text>
-                  )}
+                  <Icon name={SIDE_ICONS[name]} size={14} color={on ? theme.colors.foreground : theme.colors.foregroundMuted} />
+                  {iconsOnly ? null : <Text style={[styles.tabText, on && styles.tabTextOn]}>{sideLabel(name)}</Text>}
+                  {name === "inbox" && waitingOnYou ? <Text style={styles.waitingCount}>{waitingOnYou}</Text> : null}
                 </Press>
               );
             })}
@@ -945,7 +966,7 @@ function LivePreview(props: {
                 <Icon name="ArrowLeft" size={14} color={theme.colors.foregroundMuted} />
                 <Text style={styles.tabText}>{t("side.back")}</Text>
               </Press>
-              <Text style={styles.sideTitle}>{sideLabel(side)}</Text>
+              {paneTitle(side)}
             </View>
             <ScrollView style={styles.sideScroll} contentContainerStyle={styles.sideBody}>
               {content(side)}
@@ -981,7 +1002,7 @@ function LivePreview(props: {
             {side && !compact ? (
               <View style={styles.side}>
                 <View style={styles.sideHead}>
-                  <Text style={styles.sideTitle}>{sideLabel(side)}</Text>
+                  {paneTitle(side)}
                   <Press
                     accessibilityRole="button"
                     accessibilityLabel={t("side.widen", { name: sideLabel(side) })}

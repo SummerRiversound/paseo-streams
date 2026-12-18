@@ -177,21 +177,3 @@ export function notificationTarget(
   if (!item || !record.coordinatorId || !record.workspaceId) return undefined;
   return { stream: record.name, coordinatorId: record.coordinatorId, workspaceId: record.workspaceId, item };
 }
-
-/**
- * The streams an inbox list holds, each once with its item count, in list order. A `first` stream
- * leads the list, with a count of 0 when it has nothing waiting, so a stream's own filter stays offered.
- */
-export function inboxStreams(
-  items: readonly { stream: string; streamTitle: string }[],
-  first?: { stream: string; title: string },
-): { stream: string; title: string; count: number }[] {
-  const streams = new Map<string, { stream: string; title: string; count: number }>();
-  if (first) streams.set(first.stream, { stream: first.stream, title: first.title, count: 0 });
-  for (const item of items) {
-    const entry = streams.get(item.stream) ?? { stream: item.stream, title: item.streamTitle, count: 0 };
-    entry.count += 1;
-    streams.set(item.stream, entry);
-  }
-  return [...streams.values()];
-}

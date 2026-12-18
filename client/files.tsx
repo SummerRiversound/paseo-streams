@@ -44,15 +44,17 @@ export function ArtifactsRow(props: {
   pane?: boolean;
   /** The first section of its view, without the gap above. */
   first?: boolean;
+  /** The header, "Artifacts" unless set. */
+  title?: string;
 }) {
-  const { files, theme, workspaceId, onOpened, onSeeAll, pane, first } = props;
+  const { files, theme, workspaceId, onOpened, onSeeAll, pane, first, title } = props;
   const openFile = useOpenFile(workspaceId, onOpened);
   const { t } = useTranslation(messages);
   if (files.length === 0) return null;
   return (
     <View>
       <SectionHeader
-        title={t("artifacts")}
+        title={title ?? t("artifacts")}
         count={files.length}
         first={first}
         action={onSeeAll ? { label: t("files.seeAll"), accessibilityLabel: t("files.seeAllLabel"), onPress: onSeeAll } : undefined}

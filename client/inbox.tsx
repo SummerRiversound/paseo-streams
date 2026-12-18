@@ -1,13 +1,14 @@
 import { openExternalUrl, usePaseo, useRpc, useTranslation } from "@getpaseo/plugin/client";
-import { WorkspaceRowBadge, useToast } from "@getpaseo/plugin/client/ui";
+import { Icon, WorkspaceRowBadge, useToast } from "@getpaseo/plugin/client/ui";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, useSyncExternalStore } from "react";
-import { Text, View } from "react-native";
-import { type InboxItem, type InboxKind, inboxStreams } from "../shared/inbox";
+import { useMemo, useSyncExternalStore } from "react";
+import { Platform, Text, View } from "react-native";
+import type { InboxItem, InboxKind } from "../shared/inbox";
 import { inboxAnswerRpc, inboxListRpc } from "../shared/rpc";
 import { RESOLUTION_KEY, agoParts } from "../shared/status";
-import { Press } from "./motion";
+import { EmptyNote } from "./list-parts";
+import { Press, PulseDot } from "./motion";
 import { type Translate, messages } from "./i18n";
 
 const INBOX_QUERY = ["streams", "inbox"] as const;
@@ -82,50 +83,89 @@ export function itemText(t: Translate, item: InboxItem): string {
   return item.text || (item.kind === "failure" ? t("summary.failed") : t("summary.approval"));
 }
 
-export function itemFrom(t: Translate, item: InboxItem, withStream = false): string {
-  const name = item.agentId === item.coordinatorId ? t("inbox.coordinator") : (item.agentTitle ?? t("usage.untitled"));
+/** Who asks: the coordinator or the thread's title. */
+function itemAgent(t: Translate, item: InboxItem): string {
+  return item.agentId === item.coordinatorId ? t("inbox.coordinator") : (item.agentTitle ?? t("usage.untitled"));
+}
+
+export function itemFrom(t: Translate, item: InboxItem): string {
   const age = agoParts(Date.now() - Date.parse(item.at));
-  const parts = [...(withStream ? [item.streamTitle] : []), name, t(`age.${age.unit}`, { n: age.n })];
+  const parts = [itemAgent(t, item), t(`age.${age.unit}`, { n: age.n })];
   if (item.blocks.length > 0) parts.push(t("inbox.blocks", { count: item.blocks.length }));
   return parts.join(" · ");
 }
 
 export function makeInboxStyles(theme: PluginTheme) {
   const c = theme.colors;
-  const button = { minHeight: 32, paddingHorizontal: 12, borderRadius: 8, justifyContent: "center" as const, alignItems: "center" as const };
+  const button = { minHeight: 28, paddingHorizontal: 10, borderRadius: 8, flexDirection: "row" as const, gap: 6, justifyContent: "center" as const, alignItems: "center" as const };
   return {
-    card: { gap: 6, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 },
-    cardHover: { borderColor: c.foregroundMuted },
+    // Full width with 1px dividers; the negative margin keeps the text in line with the rows around it.
+    row: { gap: 6, paddingVertical: 12, paddingHorizontal: 14, marginHorizontal: -14, borderTopWidth: 1, borderTopColor: c.border },
+    rowFirst: { borderTopWidth: 0 },
+    rowSelected: { backgroundColor: c.surface2 },
     top: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, flexWrap: "wrap" as const },
+    line: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8 },
+    mark: { width: 12, alignItems: "center" as const },
+    kind: { color: c.foreground, fontSize: 12, fontWeight: "500" as const, flexShrink: 0 },
+    from: { flexDirection: "row" as const, flex: 1, minWidth: 0 },
     meta: { color: c.foregroundMuted, fontSize: 12, flexShrink: 1 },
+    metaFixed: { color: c.foregroundMuted, fontSize: 12, flexShrink: 0, fontVariant: ["tabular-nums" as const] },
+    blocks: { color: c.statusWarning, fontSize: 12, flexShrink: 0 },
+    // Lines under the first start where its text does, past the mark column.
+    indent: { paddingLeft: 20 },
     text: { color: c.foreground, fontSize: 14 },
+    command: {
+      color: c.foreground,
+      fontSize: 13,
+      fontFamily: Platform.select({ web: "ui-monospace, SFMono-Regular, Menlo, monospace", ios: "Menlo", default: "monospace" }),
+      backgroundColor: c.surface1,
+      borderRadius: 6,
+      paddingHorizontal: 8,
+      paddingVertical: 6,
+    },
     buttons: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 6 },
-    button: { ...button, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2 },
+    button: { ...button, backgroundColor: c.surface2 },
+    textButton: { ...button, paddingHorizontal: 6 },
     buttonText: { color: c.foreground, fontSize: 13 },
+    textButtonText: { color: c.foregroundMuted, fontSize: 13 },
     disabled: { opacity: 0.5 },
   };
 }
-type InboxStyles = ReturnType<typeof makeInboxStyles>;
-
 export function KindBadge({ kind }: { kind: InboxKind }) {
   const { t } = useTranslation(messages);
   return <WorkspaceRowBadge label={t(`inbox.kind.${kind}`)} tone={KIND_TONE[kind]} />;
 }
 
+/** The sidebar's marks: an answer you owe pulses, a review is a ready dot, a failure a `statusDanger` dot. */
+function KindMark({ kind, theme }: { kind: InboxKind; theme: PluginTheme }) {
+  const c = theme.colors;
+  if (kind === "decision" || kind === "permission") return <PulseDot color={c.statusWarning} size={8} />;
+  return <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: kind === "review" ? c.statusSuccess : c.statusDanger }} />;
+}
+
 /** The one-press answers an item offers: its quick answers, allow or deny, or the pull request. */
 export function QuickAnswers(props: {
   item: InboxItem;
-  styles: InboxStyles;
+  theme: PluginTheme;
   onOpenAgent: (item: InboxItem) => void;
   onAnswered?: (item: InboxItem) => void;
 }) {
-  const { item, styles, onOpenAgent, onAnswered } = props;
+  const { item, theme, onOpenAgent, onAnswered } = props;
   const { t } = useTranslation(messages);
+  const styles = useMemo(() => makeInboxStyles(theme), [theme]);
   const answer = useInboxAnswer();
   const busy = answer.isPending;
-  const button = (key: string, label: string, onPress: () => void) => (
-    <Press key={key} accessibilityRole="button" disabled={busy} style={[styles.button, busy && styles.disabled]} onPress={onPress}>
-      <Text style={styles.buttonText}>{label}</Text>
+  const button = (key: string, label: string, onPress: () => void, options: { icon?: string; text?: boolean } = {}) => (
+    <Press
+      key={key}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={busy}
+      style={[options.text ? styles.textButton : styles.button, busy && styles.disabled]}
+      onPress={onPress}
+    >
+      {options.icon ? <Icon name={options.icon} size={14} color={theme.colors.foreground} /> : null}
+      <Text style={options.text ? styles.textButtonText : styles.buttonText}>{label}</Text>
     </Press>
   );
   const done = { onSuccess: () => onAnswered?.(item) };
@@ -133,7 +173,7 @@ export function QuickAnswers(props: {
   const resolve = () => answer.mutate({ item, answer: t("inbox.markResolved"), resolve: true }, done);
   const buttons =
     item.kind === "permission"
-      ? [button("allow", t("inbox.allow"), () => send("allow")), button("deny", t("inbox.deny"), () => send("deny"))]
+      ? [button("allow", t("inbox.allow"), () => send("allow"), { icon: "ShieldCheck" }), button("deny", t("inbox.deny"), () => send("deny"), { text: true })]
       : item.kind === "decision"
         ? item.options.map((option) => button(option, option, () => send(option)))
         : item.kind === "review"
@@ -146,105 +186,83 @@ export function QuickAnswers(props: {
   return shown.length > 0 ? <View style={styles.buttons}>{shown}</View> : null;
 }
 
-/** One inbox item as a card: its kind, who asks and for how long, the question and its quick answers. */
-export function InboxCard(props: {
+/**
+ * One inbox item as a full-width row: its mark and kind, who asks and for how long, how many threads it
+ * holds up, the question (a permission's command in a code block) and its answers. `first` drops the divider above.
+ */
+export function InboxRow(props: {
   item: InboxItem;
   theme: PluginTheme;
   onSelect: (item: InboxItem) => void;
   onOpenAgent: (item: InboxItem) => void;
-  withStream?: boolean;
+  onAnswered?: (item: InboxItem) => void;
+  selected?: boolean;
+  first?: boolean;
 }) {
-  const { item, theme, onSelect, onOpenAgent, withStream } = props;
+  const { item, theme, onSelect, onOpenAgent, onAnswered, selected, first } = props;
   const { t } = useTranslation(messages);
   const styles = useMemo(() => makeInboxStyles(theme), [theme]);
   const text = itemText(t, item);
+  const age = agoParts(Date.now() - Date.parse(item.at));
   return (
-    <View style={styles.card}>
-      <Press accessibilityRole="button" accessibilityLabel={`${t(`inbox.kind.${item.kind}`)}, ${text}`} pressScale={0.99} onPress={() => onSelect(item)}>
-        <View style={styles.top}>
-          <KindBadge kind={item.kind} />
-          <Text style={styles.meta} numberOfLines={1}>
-            {itemFrom(t, item, withStream)}
+    <View style={[styles.row, first && styles.rowFirst, selected && styles.rowSelected]}>
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={`${t(`inbox.kind.${item.kind}`)}, ${text}, ${itemFrom(t, item)}`}
+        accessibilityState={selected ? { selected: true } : undefined}
+        pressScale={1}
+        style={{ gap: 6 }}
+        onPress={() => onSelect(item)}
+      >
+        <View style={styles.line}>
+          <View style={styles.mark}>
+            <KindMark kind={item.kind} theme={theme} />
+          </View>
+          <Text style={styles.kind}>{t(`inbox.kind.${item.kind}`)}</Text>
+          {/* The thread's title gives way first, so the time and the blocked count stay whole. */}
+          <View style={styles.from}>
+            <Text style={styles.meta} numberOfLines={1}>
+              {itemAgent(t, item)}
+            </Text>
+            <Text style={styles.metaFixed}>{` · ${t(`age.${age.unit}`, { n: age.n })}`}</Text>
+          </View>
+          {item.blocks.length > 0 ? <Text style={styles.blocks}>{t("inbox.blocks", { count: item.blocks.length })}</Text> : null}
+        </View>
+        <View style={styles.indent}>
+          <Text style={item.kind === "permission" ? styles.command : styles.text} numberOfLines={3}>
+            {text}
           </Text>
         </View>
-        <Text style={[styles.text, { marginTop: 6 }]} numberOfLines={4}>
-          {text}
-        </Text>
       </Press>
-      <QuickAnswers item={item} styles={styles} onOpenAgent={onOpenAgent} />
-    </View>
-  );
-}
-
-/** A stream's inbox as cards, or the empty, loading or error line. */
-export function InboxCards(props: {
-  stream: string;
-  theme: PluginTheme;
-  onSelect: (item: InboxItem) => void;
-  onOpenAgent: (item: InboxItem) => void;
-}) {
-  const { stream, theme, onSelect, onOpenAgent } = props;
-  const { t } = useTranslation(messages);
-  const { items, loading, error } = useInbox(stream);
-  const muted = { color: theme.colors.foregroundMuted, fontSize: 13, marginTop: 8 };
-  if (error) return <Text style={muted}>{t("inbox.readError", { message: error.message })}</Text>;
-  if (loading) return <Text style={muted}>{t("loading")}</Text>;
-  if (items.length === 0) return <Text style={muted}>{t("inbox.empty")}</Text>;
-  return (
-    <View style={{ gap: 8 }}>
-      {items.map((item) => (
-        <InboxCard key={item.id} item={item} theme={theme} onSelect={onSelect} onOpenAgent={onOpenAgent} />
-      ))}
+      <View style={styles.indent}>
+        <QuickAnswers item={item} theme={theme} onOpenAgent={onOpenAgent} onAnswered={onAnswered} />
+      </View>
     </View>
   );
 }
 
 /**
- * Every stream's inbox in one list, items holding up the most threads first, with a stream filter.
- * With a `current` stream the filter starts on it, so a stream's summary leads with its own items.
+ * A stream's inbox as rows, at most `limit` of them, or the empty, loading or error line. A refetch keeps
+ * the rows shown; "Loading" appears only before the first read.
  */
-export function AllStreamsInbox(props: {
-  current?: { stream: string; title: string };
+export function InboxRows(props: {
+  stream: string;
   theme: PluginTheme;
   onSelect: (item: InboxItem) => void;
   onOpenAgent: (item: InboxItem) => void;
+  limit?: number;
 }) {
-  const { current, theme, onSelect, onOpenAgent } = props;
+  const { stream, theme, onSelect, onOpenAgent, limit } = props;
   const { t } = useTranslation(messages);
-  const { items, loading, error } = useInbox();
-  const [only, setOnly] = useState<string | null>(current?.stream ?? null);
-  const streams = inboxStreams(items, current);
-  const shown = only ? items.filter((item) => item.stream === only) : items;
-  const c = theme.colors;
-  const muted = { color: c.foregroundMuted, fontSize: 13 };
-  const chip = (key: string, label: string, on: boolean, onPress: () => void) => (
-    <Press
-      key={key}
-      accessibilityRole="button"
-      accessibilityState={{ selected: on }}
-      style={[
-        { paddingHorizontal: 10, minHeight: 28, borderRadius: 14, borderWidth: 1, borderColor: c.border, justifyContent: "center" as const },
-        on && { backgroundColor: c.surface2, borderColor: c.foregroundMuted },
-      ]}
-      onPress={onPress}
-    >
-      <Text style={{ color: c.foreground, fontSize: 12 }}>{label}</Text>
-    </Press>
-  );
-  if (error) return <Text style={muted}>{t("inbox.readError", { message: error.message })}</Text>;
+  const { items, loading, error } = useInbox(stream);
+  const muted = { color: theme.colors.foregroundMuted, fontSize: 13 };
   if (loading) return <Text style={muted}>{t("loading")}</Text>;
-  if (items.length === 0) return <Text style={muted}>{t("inbox.empty")}</Text>;
+  if (error && items.length === 0) return <Text style={muted}>{t("inbox.readError", { message: error.message })}</Text>;
+  if (items.length === 0) return <EmptyNote icon="CircleCheck" text={t("inbox.empty")} theme={theme} />;
   return (
-    <View style={{ gap: 8 }}>
-      {streams.length > 1 ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-          {chip("all", t("inbox.allStreams", { count: items.length }), only === null, () => setOnly(null))}
-          {streams.map((entry) => chip(entry.stream, `${entry.title} ${entry.count}`, only === entry.stream, () => setOnly(entry.stream)))}
-        </View>
-      ) : null}
-      {shown.length === 0 ? <Text style={muted}>{t("inbox.empty")}</Text> : null}
-      {shown.map((item) => (
-        <InboxCard key={item.id} item={item} theme={theme} onSelect={onSelect} onOpenAgent={onOpenAgent} withStream={only === null} />
+    <View>
+      {items.slice(0, limit).map((item, index) => (
+        <InboxRow key={item.id} item={item} theme={theme} onSelect={onSelect} onOpenAgent={onOpenAgent} first={index === 0} />
       ))}
     </View>
   );
