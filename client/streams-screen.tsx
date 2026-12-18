@@ -57,6 +57,7 @@ import {
   selectionFromParams,
   tabFromParam,
   toggleSide,
+  visibleTabs,
 } from "./streams-view";
 import { type Translate, messages } from "./i18n";
 
@@ -92,7 +93,12 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     rightBody: { paddingVertical: 22, paddingHorizontal: compact ? 16 : 32, gap: 12, flexGrow: 1 },
     chatRow: { flex: 1, minHeight: 320, flexDirection: "row" as const, gap: 12 },
     chat: { flex: 1, minWidth: 0, borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" as const },
-    side: { width: 360, flexGrow: 0, flexShrink: 0, borderWidth: 1, borderColor: c.border, borderRadius: 8 },
+    side: { width: 360, flexGrow: 0, flexShrink: 0, borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" as const },
+    wide: { flex: 1, minHeight: 320, borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" as const },
+    sideHead: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, minHeight: 40, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: c.border },
+    sideHeadButton: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, minHeight: 30, paddingHorizontal: 6, borderRadius: 6 },
+    sideTitle: { color: c.foreground, fontSize: 13, fontWeight: "600" as const },
+    sideScroll: { flex: 1 },
     sideBody: { padding: 14, gap: 12 },
     sideButtons: { flexDirection: "row" as const, gap: 4, marginLeft: "auto" as const, alignItems: "center" as const },
     sideButton: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, minHeight: 30, paddingHorizontal: 8, borderRadius: 6 },
@@ -442,6 +448,8 @@ function LivePreview(props: {
   onTab: (tab: Tab) => void;
   side: Side | null;
   onSide: (side: Side | null) => void;
+  wide: boolean;
+  onWide: (wide: boolean) => void;
   onConfirm: (kind: Confirm) => void;
   onBringIn: () => void;
   onOpen: OpenStream;
@@ -451,7 +459,7 @@ function LivePreview(props: {
   compact: boolean;
   styles: Styles;
 }) {
-  const { client, stream, stopped, tab, onTab, side, onSide, onConfirm, onBringIn, onOpen, onStreamsChanged, navigation, theme, compact, styles } = props;
+  const { client, stream, stopped, tab, onTab, side, onSide, wide, onWide, onConfirm, onBringIn, onOpen, onStreamsChanged, navigation, theme, compact, styles } = props;
   const { t } = useTranslation(messages);
   const toast = useToast();
   const changed = useStreamsChanged(onStreamsChanged);
@@ -476,7 +484,10 @@ function LivePreview(props: {
   const openable = Boolean(stream.workspaceId && stream.coordinatorId) && !stopped;
   const chatting = Boolean(EmbeddedChat) && openable;
   // A stopped coordinator has no chat to show, so its preview starts on the summary.
-  const shown: Tab = tab === "chat" && !chatting ? "summary" : tab;
+  // Beside a chat, what opens beside it is no tab of its own; with no chat there is no Chat tab. A
+  // compact layout has no room beside the chat, so there every tab stays.
+  const tabs: readonly Tab[] = chatting && compact ? TABS : visibleTabs(chatting);
+  const shown: Tab = tabs.includes(tab) ? tab : chatting ? "chat" : "summary";
   const openRow = (threadId: string, threadWorkspaceId: string) =>
     openThread(client, navigation, {
       threadId,
@@ -641,7 +652,7 @@ function LivePreview(props: {
       ) : null}
 
       <View style={styles.tabs} accessibilityRole="tablist">
-        {TABS.filter((name) => name !== "chat" || chatting).map((name) => (
+        {tabs.map((name) => (
           <Press
             key={name}
             accessibilityRole="tab"
@@ -677,16 +688,44 @@ function LivePreview(props: {
       </View>
 
       {shown === "chat" && EmbeddedChat && stream.coordinatorId ? (
-        <View style={styles.chatRow}>
-          <View style={styles.chat}>
-            <EmbeddedChat agentId={stream.coordinatorId} />
-          </View>
-          {side && !compact ? (
-            <ScrollView style={styles.side} contentContainerStyle={styles.sideBody}>
+        side && wide && !compact ? (
+          <View style={styles.wide}>
+            <View style={styles.sideHead}>
+              <Press accessibilityRole="button" style={styles.sideHeadButton} onPress={() => onWide(false)}>
+                <Icon name="ArrowLeft" size={14} color={theme.colors.foregroundMuted} />
+                <Text style={styles.tabText}>{t("side.back")}</Text>
+              </Press>
+              <Text style={styles.sideTitle}>{sideLabel(side)}</Text>
+            </View>
+            <ScrollView style={styles.sideScroll} contentContainerStyle={styles.sideBody}>
               {content(side)}
             </ScrollView>
-          ) : null}
-        </View>
+          </View>
+        ) : (
+          <View style={styles.chatRow}>
+            <View style={styles.chat}>
+              <EmbeddedChat agentId={stream.coordinatorId} />
+            </View>
+            {side && !compact ? (
+              <View style={styles.side}>
+                <View style={styles.sideHead}>
+                  <Text style={styles.sideTitle}>{sideLabel(side)}</Text>
+                  <Press
+                    accessibilityRole="button"
+                    accessibilityLabel={t("side.widen", { name: sideLabel(side) })}
+                    style={[styles.sideHeadButton, { marginLeft: "auto" }]}
+                    onPress={() => onWide(true)}
+                  >
+                    <Icon name="Maximize2" size={14} color={theme.colors.foregroundMuted} />
+                  </Press>
+                </View>
+                <ScrollView style={styles.sideScroll} contentContainerStyle={styles.sideBody}>
+                  {content(side)}
+                </ScrollView>
+              </View>
+            ) : null}
+          </View>
+        )
       ) : (
         content(shown)
       )}
@@ -819,6 +858,8 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
     const [tab, setTab] = useState<Tab>("chat");
     // What shows beside the chat stays open while you move between streams.
     const [side, setSide] = useState<Side | null>(null);
+    // Whether the side pane is widened over the chat; closing the side pane ends it.
+    const [wide, setWide] = useState(false);
     // Compact layouts show the list or the preview, never both.
     const [previewing, setPreviewing] = useState(false);
     const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -953,7 +994,12 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
             tab={tab}
             onTab={setTab}
             side={side}
-            onSide={setSide}
+            onSide={(next) => {
+              setSide(next);
+              if (!next) setWide(false);
+            }}
+            wide={wide}
+            onWide={setWide}
             onConfirm={setConfirm}
             onBringIn={() => setBringingIn(true)}
             onOpen={openStream}

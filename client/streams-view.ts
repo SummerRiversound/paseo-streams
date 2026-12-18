@@ -17,6 +17,11 @@ export function toggleSide(current: Side | null, pressed: Side): Side | null {
   return current === pressed ? null : pressed;
 }
 
+/** Beside a chat the tab bar drops the tabs that open beside it; with no chat it has every tab but Chat. */
+export function visibleTabs(chatting: boolean): Tab[] {
+  return TABS.filter((tab) => (chatting ? !(SIDES as readonly string[]).includes(tab) : tab !== "chat"));
+}
+
 /** The current selection while that stream exists, else the first live stream, else none. */
 export function selectionFor(
   live: readonly { name: string }[],

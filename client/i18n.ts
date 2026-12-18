@@ -183,6 +183,8 @@ const en = {
   side: {
     open: "Show {{name}} beside the chat",
     close: "Close {{name}} beside the chat",
+    widen: "Show {{name}} as wide as the chat",
+    back: "Back to the chat",
   },
   streamSettings: "Stream settings",
   threads: "Threads",
@@ -491,6 +493,8 @@ const ko = {
   side: {
     open: "채팅 옆에 {{name}} 열기",
     close: "채팅 옆 {{name}} 닫기",
+    widen: "{{name}} 넓게 보기",
+    back: "채팅으로",
   },
   streamSettings: "스트림 설정",
   threads: "스레드",
