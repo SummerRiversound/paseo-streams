@@ -1,6 +1,6 @@
 import { type PluginServerContext, defineAgentTool } from "@getpaseo/plugin/server";
 import { z } from "zod";
-import { WAITING_OPTIONS_KEY } from "../shared/inbox";
+import { WAITING_OPTIONS_KEY, itemId } from "../shared/inbox";
 import { WAITING_KEY, waitingQuestionOf } from "../shared/status";
 import { STREAM_LABEL, WAITING_TOOL } from "../shared/streams";
 import { send } from "./notify";
@@ -21,7 +21,7 @@ export function waitingTool(server: PluginServerContext, stream: string) {
     }),
     async execute({ question, options }, { agent, paseo }) {
       await paseo.agents.ref(agent.id).setMetadata({ [WAITING_KEY]: question, [WAITING_OPTIONS_KEY]: options?.length ? options : null });
-      await send(server, { ...agent, labels: { [STREAM_LABEL]: stream } }, { kind: "waiting", text: question }, `waiting:${agent.id}:${Date.now()}`);
+      await send(server, { ...agent, labels: { [STREAM_LABEL]: stream } }, { kind: "waiting", text: question }, `waiting:${agent.id}:${Date.now()}`, itemId.decision(agent.id));
       return { text: "The stream now shows this thread under Waiting on you. End your turn." };
     },
   });

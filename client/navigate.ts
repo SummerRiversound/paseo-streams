@@ -30,6 +30,24 @@ export function streamPane(layout: Layout, coordinatorId: string): string | null
   return layout.open(target).paneId;
 }
 
+/**
+ * Opens the stream's wide inbox with `item` selected. Plugins cannot widen a pane, so it is its own
+ * tab in the coordinator chat's pane, the widest one; a second open retargets that tab.
+ */
+export function openInbox(
+  client: PluginClientContext,
+  navigation: PluginHostNavigationActions | undefined,
+  target: { workspaceId: string; coordinatorId: string; item?: string },
+) {
+  const layout = client.workspaceLayout(target.workspaceId);
+  const chatPane = layout.get().tabs.find((tab) => tab.panelId === "paseo/agent" && tab.params.agentId === target.coordinatorId)?.paneId;
+  layout.open(
+    { panelId: "inbox", params: { agentId: target.coordinatorId, item: target.item, at: String(Date.now()) } },
+    chatPane ? { placement: { type: "pane", paneId: chatPane } } : undefined,
+  );
+  navigation?.openWorkspace({ workspaceId: target.workspaceId });
+}
+
 /** Like Claude Projects, a thread opens beside the Threads list and the coordinator chat stays visible. */
 function openBeside(layout: Layout, coordinatorId: string, threadId: string) {
   const pane = streamPane(layout, coordinatorId);

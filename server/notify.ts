@@ -1,4 +1,5 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { itemId, notificationTarget } from "../shared/inbox";
 import { type NotifyEvent, streamNotification } from "../shared/notify";
 import { STREAM_LABEL, isCoordinator, streamLabelsOf, streamTitle } from "../shared/streams";
 
@@ -29,14 +30,17 @@ export async function send(
   agent: { id: string; title: string | null; background: boolean; labels: Record<string, string> },
   event: NotifyEvent,
   key: string,
+  /** The inbox item this is about; the app's handler then opens the wide inbox with it selected. */
+  item?: string,
 ) {
   const notification = streamNotification(agent, event);
   if (!notification) return;
   // The label holds the folder name; people know the stream by its title.
   const record = listStreams(STREAMS_ROOT).find((stream) => stream.name === notification.title);
   if (record) notification.title = streamTitle(record);
-  // An agent target is suppressed while the user is already looking at that agent.
-  await server.notifications.send({ ...notification, key, open: { type: "agent", agentId: agent.id } });
+  const data = record ? notificationTarget(record, item) : undefined;
+  // An agent target is suppressed while the user is already looking at that agent; it also stands in on hosts without the app's handler.
+  await server.notifications.send({ ...notification, key, open: { type: "agent", agentId: agent.id }, ...(data ? { data } : {}) });
 }
 
 export function addStreamNotifications(server: PluginServerContext) {
@@ -49,13 +53,15 @@ export function addStreamNotifications(server: PluginServerContext) {
         : outcome.kind === "completed" && isCoordinator(labels)
           ? await replyOf(paseo, agent.id, turnId)
           : "";
-    await send(server, { ...agent, labels }, { kind: "turn", outcome: outcome.kind, text }, `turn:${agent.id}:${turnId ?? Date.now()}`);
+    const item = outcome.kind === "failed" && !isCoordinator(labels) ? itemId.failure(agent.id) : undefined;
+    await send(server, { ...agent, labels }, { kind: "turn", outcome: outcome.kind, text }, `turn:${agent.id}:${turnId ?? Date.now()}`, item);
   });
   const offPermission = server.addHook("agent.permission.before", async ({ agent, request }, { paseo }) => {
     if (!agent.background) return;
     const labels = await labelsOf(paseo, agent);
     const text = request.title ?? request.description ?? request.name;
-    await send(server, { ...agent, labels }, { kind: "permission", text }, `permission:${agent.id}:${request.id}`);
+    const item = isCoordinator(labels) ? undefined : itemId.permission(agent.id, request.id);
+    await send(server, { ...agent, labels }, { kind: "permission", text }, `permission:${agent.id}:${request.id}`, item);
   });
   return () => {
     offTurn();

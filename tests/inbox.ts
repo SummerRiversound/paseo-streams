@@ -8,7 +8,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addWaitingClear, waitingTool } from "../server/waiting";
-import { INBOX_KEY, type InboxThread, WAITING_OPTIONS_KEY, inboxItems, questionsOf, waitingOptionsOf } from "../shared/inbox";
+import { INBOX_KEY, type InboxThread, WAITING_OPTIONS_KEY, inboxFilter, inboxItems, nextAfterAnswer, notificationTarget, questionsOf, waitingOptionsOf } from "../shared/inbox";
 import { ROLE_LABEL, STREAM_LABEL } from "../shared/streams";
 import { RESOLUTION_KEY, WAITING_KEY } from "../shared/status";
 import { fakePaseo } from "./fakes/paseo";
@@ -169,4 +169,27 @@ test("the stream inbox lists a pending permission, and allowing it answers the t
   assert.ok(fake.calls.includes("allow p1 on t1"));
   assert.deepEqual((await listInbox({ stream: "storefront" }, fake.context, base)).items.map((item) => item.kind), ["decision"]);
   await assert.rejects(answerInbox({ agentId: "t1", permissionId: "p1", answer: "maybe" }, fake.context));
+});
+
+const ids = (...list: string[]) => list.map((id) => ({ id }));
+
+test("after an answer the next pending item is selected, or the one before it at the end of the list", () => {
+  assert.equal(nextAfterAnswer(ids("a", "b", "c"), "b"), "c");
+  assert.equal(nextAfterAnswer(ids("a", "b", "c"), "c"), "b");
+  assert.equal(nextAfterAnswer(ids("a"), "a"), null);
+  assert.equal(nextAfterAnswer(ids("a", "b"), "gone"), "a");
+});
+
+test("the Decisions filter also holds permissions; Review and Failure hold only their kind", () => {
+  assert.equal(inboxFilter("decision", "permission"), true);
+  assert.equal(inboxFilter("decision", "decision"), true);
+  assert.equal(inboxFilter("review", "failure"), false);
+  assert.equal(inboxFilter("all", "failure"), true);
+});
+
+test("a notification about an inbox item carries the stream's coordinator and the item to select", () => {
+  const record = { name: "storefront", coordinatorId: "coord", workspaceId: "ws" };
+  assert.deepEqual(notificationTarget(record, "decision:t1"), { stream: "storefront", coordinatorId: "coord", workspaceId: "ws", item: "decision:t1" });
+  assert.equal(notificationTarget({ name: "storefront" }, "decision:t1"), undefined);
+  assert.equal(notificationTarget(record, undefined), undefined);
 });
