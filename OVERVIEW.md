@@ -30,7 +30,7 @@ Streams itself never merges, pushes, archives or deletes anything you did not ch
 
 ## Requirements
 
-Paseo 0.19.1 or later with the Claude provider. Tested on macOS in the desktop and web apps. The Generative UI plugin is optional. The plugin's screens follow Paseo's language setting in English and Korean; other languages show English. There are no plugin settings; streams live in `~/Streams`.
+Paseo 0.19.1 or later with the Claude provider. Tested on macOS in the desktop and web apps. The Generative UI plugin is optional. The plugin's screens follow Paseo's language setting in English, Korean, Japanese, Simplified Chinese, Traditional Chinese, Spanish, Brazilian Portuguese, German and French; other languages show English. There are no plugin settings; streams live in `~/Streams`.
 
 ## How it works
 

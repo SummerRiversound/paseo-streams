@@ -1,5 +1,7 @@
 # Streams for Paseo
 
+**English** | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Español](README.es.md) | [Português](README.pt-BR.md) | [Deutsch](README.de.md) | [Français](README.fr.md)
+
 One conversation runs a stream of work. Inspired by [Projects in Claude Code](https://code.claude.com/docs/en/claude-projects): a coordinator chat starts a thread per task, every thread shares the stream's instructions and memory, and an Overview pane shows what is working, what waits on you and what each thread produced.
 
 Streams is an independent plugin, not made by or affiliated with Anthropic.

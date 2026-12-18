@@ -13,5 +13,39 @@
   ],
   "requirements": {
     "paseo": ">=0.19.1"
+  },
+  "translations": {
+    "ko": {
+      "name": "스트림",
+      "description": "Claude Code의 Projects에서 영감을 얻었습니다. 코디네이터 채팅 하나가 지침과 메모리를 공유하는 스레드를 시작하고, 개요 창에서 각 스레드의 진행 상황을 볼 수 있습니다."
+    },
+    "ja": {
+      "name": "ストリーム",
+      "description": "Claude Code の Projects にヒントを得たプラグインです。1 つのコーディネーターのチャットが、指示とメモリを共有するスレッドを開始し、概要ペインで各スレッドの状況を確認できます。"
+    },
+    "zh-CN": {
+      "name": "任务流",
+      "description": "灵感来自 Claude Code 中的 Projects：一个协调者聊天启动多个共享指令和记忆的线程，并由概览面板显示每个线程在做什么。"
+    },
+    "zh-TW": {
+      "name": "工作流",
+      "description": "靈感來自 Claude Code 的 Projects：一個協調者聊天會啟動共用指示和記憶的執行緒，並由總覽窗格顯示每個執行緒正在做什麼。"
+    },
+    "es": {
+      "name": "Flujos",
+      "description": "Inspirado en Projects in Claude Code: un chat de coordinador inicia hilos que comparten instrucciones y memoria, con un panel de Vista general que muestra qué hace cada hilo."
+    },
+    "pt-BR": {
+      "name": "Fluxos",
+      "description": "Inspirado nos Projects no Claude Code: um chat do coordenador inicia threads que compartilham instruções e memória, com um painel de visão geral que mostra o que cada thread está fazendo."
+    },
+    "de": {
+      "name": "Streams",
+      "description": "Inspiriert von Projects in Claude Code: Ein Koordinator-Chat startet Threads, die Anweisungen und Memory teilen, und ein Übersichtsbereich zeigt, was jeder Thread gerade tut."
+    },
+    "fr": {
+      "name": "Flux",
+      "description": "Inspiré de Projects in Claude Code : un chat de coordinateur démarre des fils qui partagent instructions et mémoire, avec un volet Vue d’ensemble qui montre ce que fait chaque fil."
+    }
   }
 }
