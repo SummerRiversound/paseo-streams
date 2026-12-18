@@ -120,6 +120,7 @@ Rows round at 7px, buttons, tiles and cards at 8px, the initial square at 5px.
 - **State marks:** Paseo's `WorkspaceRowBadge` with tone `warning` (Paused, Needs reply) or `danger` (Coordinator stopped). No hand-drawn pills.
 - **Confirmations:** Paseo's `Modal`. A delete names what it removes and lists what it leaves; its button is `statusDanger` with `accentForeground` text.
 - **Settings:** Paseo's `SettingsSection`, `SettingsCard`, `SettingsRow` and inputs.
+- **Pick, don't type:** a setting chosen from a list (a stream's thread model, its repositories) shows what it holds in a row or as chips and opens a picker in a `Modal`. The picker's list scrolls inside a window-bounded area, and its buttons stay pinned below it (`client/pickers.tsx`). Text fields save through one Discard and Save changes pair per section, shown only while the section differs from what is saved; long text gets a multi-line box.
 
 ## Do's and Don'ts
 

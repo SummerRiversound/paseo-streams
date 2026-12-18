@@ -76,10 +76,17 @@ export function listStreams(root: string): StreamRecord[] {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+const isDirectory = (path: string) => Boolean(statSync(path, { throwIfNoEntry: false })?.isDirectory());
+
+/** Saved repositories whose folder is no longer a directory on disk, for Settings to mark "Not found". */
+export function missingRepos(repos: readonly string[]): string[] {
+  return repos.filter((repo) => !isDirectory(repo));
+}
+
 function checkRepos(repos: readonly string[]): void {
   for (const repo of repos) {
     if (!isAbsolute(repo)) throw new Error(`Repository "${repo}" must be an absolute path.`);
-    if (!statSync(repo, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`Repository "${repo}" is not a directory.`);
+    if (!isDirectory(repo)) throw new Error(`Repository "${repo}" is not a directory.`);
   }
 }
 
@@ -155,10 +162,9 @@ export function updateStream(root: string, name: string, patch: StreamPatch): St
   const record = readRecord(root, name);
   if (!record) throw new Error(`Stream "${name}" does not exist.`);
   if (patch.repos) checkRepos(patch.repos);
-  for (const [label, text] of [["Instructions", patch.instructions], ["Memory", patch.memory]] as const) {
-    if (text !== undefined && text.length > INSTRUCTIONS_LIMIT) {
-      throw new Error(`${label} must be at most 16,000 characters.`);
-    }
+  // Memory has no cap: agents append past it, and memoryBlock keeps only the newest notes in prompts.
+  if (patch.instructions !== undefined && patch.instructions.length > INSTRUCTIONS_LIMIT) {
+    throw new Error("Instructions must be at most 16,000 characters.");
   }
   const next: StreamRecord = { ...record };
   // Only the title changes; the folder name is the stream's label on every agent, which plugins cannot rewrite.

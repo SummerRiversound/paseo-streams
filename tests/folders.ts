@@ -9,6 +9,7 @@ import {
   createStreamFolder,
   listStreamFiles,
   listStreams,
+  missingRepos,
   readStream,
   removeStreamFolder,
   suggestFolders,
@@ -130,6 +131,20 @@ test("an update with a bad repository or oversized text changes nothing", () => 
   assert.throws(() => updateStream(base, "s", { goal: "lost", instructions: "x".repeat(16_001) }), /16,000/);
   assert.equal(readStream(base, "s")?.goal, "kept");
   assert.equal(readStream(base, "s")?.instructions, null);
+});
+
+test("memory saves past the instructions limit, since agents keep appending and prompts keep only the newest notes", () => {
+  const base = root();
+  createStreamFolder(base, { name: "s", goal: "", repos: [] });
+  const long = "- note\n".repeat(3_000);
+  updateStream(base, "s", { memory: long });
+  assert.equal(readStream(base, "s")?.memory, long);
+});
+
+test("a repository whose folder is gone from disk is reported missing", () => {
+  const base = root();
+  const kept = repo(base);
+  assert.deepEqual(missingRepos([kept, join(base, "gone")]), [join(base, "gone")]);
 });
 
 test("updating a stream that does not exist is refused", () => {
