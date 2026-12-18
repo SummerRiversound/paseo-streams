@@ -10,6 +10,7 @@ import {
   selectionFromParams,
   tabFromParam,
   toggleSide,
+  visibleTabs,
 } from "../client/streams-view";
 
 const live = [{ name: "checkout" }, { name: "docs" }];
@@ -91,4 +92,9 @@ test("a side button opens its pane beside the chat, and pressing it again closes
   assert.equal(toggleSide(null, "threads"), "threads");
   assert.equal(toggleSide("threads", "inbox"), "inbox");
   assert.equal(toggleSide("inbox", "inbox"), null);
+});
+
+test("beside a chat the tab bar keeps only what cannot open beside it", () => {
+  assert.deepEqual(visibleTabs(true), ["chat", "usage", "settings"]);
+  assert.deepEqual(visibleTabs(false), ["summary", "threads", "artifacts", "usage", "settings"]);
 });
