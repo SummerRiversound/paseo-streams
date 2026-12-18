@@ -4,7 +4,7 @@
 export type Selection = { kind: "live"; name: string; thread?: string } | { kind: "archived"; folder: string };
 export type Pane = "empty" | "live" | "stopped" | "archived";
 
-export const TABS = ["chat", "summary", "threads", "artifacts", "usage", "settings"] as const;
+export const TABS = ["chat", "summary", "inbox", "threads", "artifacts", "usage", "settings"] as const;
 export type Tab = (typeof TABS)[number];
 
 export type Confirm = "archive" | "remove" | "restart";
@@ -38,6 +38,35 @@ export function paneFor(selection: Selection | null, coordinatorStopped: boolean
   if (!selection) return "empty";
   if (selection.kind === "archived") return "archived";
   return coordinatorStopped ? "stopped" : "live";
+}
+
+/** Widths of the Streams screen's columns, and the narrowest the chat may get beside a pane. */
+export const LIST_WIDTH = 320;
+export const RAIL_WIDTH = 56;
+export const SIDE_WIDTH = 360;
+const PREVIEW_PADDING = 64;
+const SIDE_GAP = 12;
+const MIN_CHAT = 480;
+
+/**
+ * Whether the stream list folds to a column of initials: only while a pane is open beside the chat
+ * and the full list would leave the chat narrower than MIN_CHAT. A width of 0 is not measured yet.
+ */
+export function listFolds(screenWidth: number, sideOpen: boolean): boolean {
+  if (!sideOpen || screenWidth <= 0) return false;
+  return screenWidth - LIST_WIDTH - PREVIEW_PADDING - SIDE_WIDTH - SIDE_GAP < MIN_CHAT;
+}
+
+/**
+ * The colours a stream's initial can take: the accent and neutral surfaces only, so no healthy
+ * stream reads as stopped (danger), waiting (warning) or done (success).
+ */
+export function avatarPalette(c: { accent: string; accentForeground: string; foreground: string; foregroundMuted: string; surface0: string; surface2: string }) {
+  return [
+    { bg: c.accent, fg: c.accentForeground },
+    { bg: c.foregroundMuted, fg: c.surface0 },
+    { bg: c.surface2, fg: c.foreground },
+  ];
 }
 
 /** A stable index into an avatar palette of `size` colours, from the stream's folder name. */

@@ -2,11 +2,12 @@ import { usePaseo, useRpc, useTranslation } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Modal, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Text, View, useWindowDimensions } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Platform, Text, View, useWindowDimensions } from "react-native";
 import { type StreamRecord, streamCreateRpc, streamDraftRpc, streamsListRpc } from "../shared/rpc";
 import { type DraftField, type RepoCandidate, type StreamDraft, applyDraft, ruleDraft, withAiDraft } from "../shared/draft";
 import { folderNameFor, isStreamName } from "../shared/streams";
+import { draftShortcutKeys } from "./format";
 import { messages } from "./i18n";
 import { Press } from "./motion";
 import { OWN_FOLDERS, PathChip, PathPicker } from "./repo-picker";
@@ -101,6 +102,9 @@ function useRepoCandidates(): RepoCandidate[] {
   return query.data ?? [];
 }
 
+// The keys the hint names: the handler takes ⌘Enter and Ctrl+Enter alike.
+const SHORTCUT_KEYS = draftShortcutKeys(Platform.OS, typeof navigator === "undefined" ? "" : (navigator.userAgent ?? ""));
+
 const EMPTY: StreamDraft = { title: "", goal: "", repos: [], instructions: "" };
 
 export function NewStreamDialog(props: {
@@ -109,13 +113,18 @@ export function NewStreamDialog(props: {
   theme: PluginTheme;
   onCreated: (stream: StreamRecord) => void;
   onStreamsChanged: () => void;
+  /** A prompt to start from, such as an example picked on the empty Streams screen. */
+  initialPrompt?: string;
 }) {
-  const { open, onOpenChange, theme, onCreated, onStreamsChanged } = props;
+  const { open, onOpenChange, theme, onCreated, onStreamsChanged, initialPrompt } = props;
   const { t } = useTranslation(messages);
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  // Phones have no ⌘ key; the shortcut hint shows only on wide windows.
+  // Phones have no keyboard shortcut; the hint shows only on wide windows.
   const wide = useWindowDimensions().width >= 600;
   const [prompt, setPrompt] = useState("");
+  useEffect(() => {
+    if (open && initialPrompt) setPrompt(initialPrompt);
+  }, [open, initialPrompt]);
   const [drafted, setDrafted] = useState(false);
   const [draft, setDraft] = useState<StreamDraft>(EMPTY);
   // Fields the user changed by hand; a later draft leaves them alone. A ref, so an AI answer arriving later reads the latest.
@@ -352,7 +361,7 @@ export function NewStreamDialog(props: {
   const hint = mutation.isPending ? (
     <Text style={styles.muted}>{t("dialog.preparing")}</Text>
   ) : !drafted ? (
-    <Text style={styles.muted}>{wide ? t("dialog.draftShortcut") : ""}</Text>
+    <Text style={styles.muted}>{wide ? t("dialog.draftShortcut", { keys: SHORTCUT_KEYS }) : ""}</Text>
   ) : editingFolder ? (
     <>
       <Text style={styles.muted}>~/Streams/</Text>
