@@ -462,8 +462,10 @@ function ThreadHeader(props: {
   const { t } = useTranslation(messages);
   const sidebar = useMemo(() => makeSidebarStyles(theme), [theme]);
   const muted = theme.colors.foregroundMuted;
+  // Beside an open side pane the chat column can be narrow: keep the title and both actions, drop labels.
+  const [narrow, setNarrow] = useState(false);
   return (
-    <View style={styles.threadHead}>
+    <View style={styles.threadHead} onLayout={(event) => setNarrow(event.nativeEvent.layout.width < 560)}>
       <Press accessibilityRole="button" accessibilityLabel={t("chrome.backToCoordinator")} style={styles.sideHeadButton} onPress={onBack}>
         <Icon name="ArrowLeft" size={14} color={muted} />
         <Text style={styles.tabText}>{t("coordinator")}</Text>
@@ -471,16 +473,22 @@ function ThreadHeader(props: {
       {thread ? (
         <>
           {group ? <Mark group={group} theme={theme} styles={sidebar} /> : null}
-          <Text style={styles.threadTitle} numberOfLines={1}>
+          <Text style={[styles.threadTitle, { flexShrink: 1, minWidth: 0 }]} numberOfLines={1}>
             {thread.title}
           </Text>
-          {group ? <Text style={styles.muted} numberOfLines={1}>{t(`group.${group}`)}</Text> : null}
+          {group && !narrow ? <Text style={styles.muted} numberOfLines={1}>{t(`group.${group}`)}</Text> : null}
           {pullRequest ? <Text style={styles.muted}>{`#${pullRequest}`}</Text> : null}
-          <View style={[styles.buttons, { marginLeft: "auto" }]}>
-            <ResolveButton reference={thread.ref} resolved={group === "resolved"} theme={theme} style={styles.sideHeadButton} />
+          <View style={[styles.buttons, { marginLeft: "auto", flexShrink: 0 }]}>
+            {narrow ? (
+              <View style={styles.sideHeadButton}>
+                <ResolveButton reference={thread.ref} resolved={group === "resolved"} theme={theme} />
+              </View>
+            ) : (
+              <ResolveButton reference={thread.ref} resolved={group === "resolved"} theme={theme} style={styles.sideHeadButton} />
+            )}
             <Press accessibilityRole="button" accessibilityLabel={t("chrome.openInWorkspace")} style={styles.sideHeadButton} onPress={onOpen}>
               <Icon name="ExternalLink" size={14} color={muted} />
-              <Text style={styles.tabText}>{t("chrome.openInWorkspace")}</Text>
+              {narrow ? null : <Text style={styles.tabText}>{t("chrome.openInWorkspace")}</Text>}
             </Press>
           </View>
         </>
