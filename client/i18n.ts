@@ -287,6 +287,8 @@ const en = {
     archive: "Archive thread",
     back: "Back to {{stream}}",
     stateTitle: "Open the stream's Threads list",
+    backToCoordinator: "Back to the coordinator chat",
+    openInWorkspace: "Open in workspace",
   },
   settings: {
     discard: "Discard",
@@ -606,6 +608,8 @@ const ko = {
     archive: "스레드 보관",
     back: "{{stream}}(으)로 돌아가기",
     stateTitle: "스트림의 스레드 목록 열기",
+    backToCoordinator: "코디네이터 대화로 돌아가기",
+    openInWorkspace: "워크스페이스에서 열기",
   },
   settings: {
     discard: "되돌리기",
@@ -918,6 +922,8 @@ const ja = {
     archive: "スレッドをアーカイブ",
     back: "{{stream}} に戻る",
     stateTitle: "ストリームのスレッド一覧を開く",
+    backToCoordinator: "コーディネーターのチャットに戻る",
+    openInWorkspace: "ワークスペースで開く",
   },
   settings: {
     discard: "破棄",
@@ -1231,6 +1237,8 @@ const zhCN = {
     archive: "归档线程",
     back: "返回 {{stream}}",
     stateTitle: "打开任务流的线程列表",
+    backToCoordinator: "返回协调者聊天",
+    openInWorkspace: "在工作区中打开",
   },
   settings: {
     discard: "放弃",
@@ -1544,6 +1552,8 @@ const zhTW = {
     archive: "封存執行緒",
     back: "返回 {{stream}}",
     stateTitle: "開啟任務流的執行緒列表",
+    backToCoordinator: "返回協調者聊天",
+    openInWorkspace: "在工作區中開啟",
   },
   settings: {
     discard: "捨棄",
@@ -1863,6 +1873,8 @@ const es = {
     archive: "Archivar hilo",
     back: "Volver a {{stream}}",
     stateTitle: "Abrir la lista de Hilos del flujo",
+    backToCoordinator: "Volver al chat del coordinador",
+    openInWorkspace: "Abrir en el espacio de trabajo",
   },
   settings: {
     discard: "Descartar",
@@ -2182,6 +2194,8 @@ const ptBR = {
     archive: "Arquivar thread",
     back: "Voltar para {{stream}}",
     stateTitle: "Abrir a lista de Threads do fluxo",
+    backToCoordinator: "Voltar ao chat do coordenador",
+    openInWorkspace: "Abrir no workspace",
   },
   settings: {
     discard: "Descartar",
@@ -2501,6 +2515,8 @@ const de = {
     archive: "Thread archivieren",
     back: "Zurück zu {{stream}}",
     stateTitle: "Thread-Liste des Streams öffnen",
+    backToCoordinator: "Zurück zum Koordinator-Chat",
+    openInWorkspace: "Im Workspace öffnen",
   },
   settings: {
     discard: "Verwerfen",
@@ -2820,6 +2836,8 @@ const fr = {
     archive: "Archiver le fil",
     back: "Retour à {{stream}}",
     stateTitle: "Ouvrir la liste des fils du flux",
+    backToCoordinator: "Revenir au chat du coordinateur",
+    openInWorkspace: "Ouvrir dans l’espace de travail",
   },
   settings: {
     discard: "Annuler les modifications",

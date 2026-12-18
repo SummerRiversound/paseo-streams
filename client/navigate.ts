@@ -1,4 +1,12 @@
 import type { PluginClientContext, PluginHostNavigationActions } from "@getpaseo/plugin/client";
+import { AgentChat } from "@getpaseo/plugin/client/ui";
+import { selectParams } from "./streams-view";
+
+/** Undefined in Paseo apps older than the embedded chat; there threads and streams open in their workspace tabs. */
+export const EmbeddedChat = AgentChat as typeof AgentChat | undefined;
+
+/** The Streams sidebar view's id. */
+export const SIDEBAR_VIEW = "streams";
 
 /** The Threads panel's tab id; `open` takes the plugin-local "threads". */
 export const THREADS_PANEL = "streams/threads";
@@ -61,9 +69,9 @@ function openBeside(layout: Layout, coordinatorId: string, threadId: string) {
 }
 
 /**
- * The one way Streams opens a thread, from the sidebar, the Threads panel or a chat line. Paseo shows
- * only a workspace's own agents in its tabs, so a thread working in a repository worktree opens in
- * that workspace, where its header leads back to the stream.
+ * Opens a thread in a workspace tab: Open in workspace, the Threads panel, and apps without the embedded
+ * chat. Paseo shows only a workspace's own agents in its tabs, so a thread working in a repository
+ * worktree opens in that workspace, where its header leads back to the stream.
  */
 export function openThread(client: PluginClientContext, navigation: PluginHostNavigationActions | undefined, target: ThreadTarget) {
   if (target.threadWorkspaceId !== target.coordinatorWorkspaceId) {
@@ -85,14 +93,9 @@ export function showStream(
 }
 
 /**
- * Header buttons, composer pills and chat lines get no navigation, so they go through the Streams
- * screen, which does. `at` makes a repeated request a new screen visit.
+ * Shows a stream on the Streams screen's Chat tab, or one of its threads in place of the coordinator chat.
+ * Header buttons, composer pills and chat lines get no navigation, so they open the screen this way.
  */
-export function goToStream(client: PluginClientContext, stream: string, thread?: { id: string; workspaceId: string }) {
-  const params: Record<string, string> = { open: stream, at: String(Date.now()) };
-  if (thread) {
-    params.thread = thread.id;
-    params.threadWorkspace = thread.workspaceId;
-  }
-  client.openScreen({ screenId: "streams", params });
+export function goToStream(client: PluginClientContext, stream: string, thread?: string) {
+  client.openScreen({ screenId: "streams", params: selectParams(stream, { tab: "chat", thread }) });
 }

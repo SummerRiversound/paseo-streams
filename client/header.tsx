@@ -162,7 +162,7 @@ function menuButton(
           icon: "Waves",
           behavior: {
             kind: "action" as const,
-            onPress: () => client.openScreen({ screenId: "streams", params: { open: other.name } }),
+            onPress: () => client.openScreen({ screenId: "streams", params: selectParams(other.name, { tab: "chat" }) }),
           },
         })),
       ],

@@ -18,8 +18,9 @@ import { type Group, statusBar, statusSections } from "../shared/status";
 import { streamTitle } from "../shared/streams";
 import { ringColor, useAllStreamThreads, useStreamThreads } from "./stream-threads";
 import { Chevron, Press, PulseDot } from "./motion";
-import { streamPane } from "./navigate";
 import { COLLAPSED, type Navigation, type Styles, ThreadRow, makeStyles, openStreamThread } from "./sidebar-rows";
+import { type Picked, usePicked } from "./selection";
+import { selectParams } from "./streams-view";
 import { messages } from "./i18n";
 
 type Mode = "stream" | "status";
@@ -51,8 +52,10 @@ function StreamItem(props: {
   styles: Styles;
   navigation: Navigation;
   activeKey: string | null;
+  /** What the Streams screen shows, while it is open; null in a workspace tab. */
+  picked: Picked | null;
 }) {
-  const { client, stream, theme, styles, navigation, activeKey } = props;
+  const { client, stream, theme, styles, navigation, activeKey, picked } = props;
   const { t } = useTranslation(messages);
   const [open, setOpen] = useState(false);
   const [groupsOpen, setGroupsOpen] = useState<Record<string, boolean>>({});
@@ -66,18 +69,19 @@ function StreamItem(props: {
     workspace: agent.workspace,
   }));
   const { ordered, pullRequests } = useStreamThreads(coordinator);
-  // Like Open on the Streams screen: the coordinator chat with the Overview pane beside it, not a bare chat.
+  // As pressing its row on the Streams screen does: the stream's preview on the Chat tab.
   const openStream = () => {
-    if (!coordinator) return setOpen((value) => !value);
-    streamPane(client.workspaceLayout(coordinator.workspace.id), coordinator.id);
-    navigation.openWorkspace(coordinator.workspace);
+    client.openScreen({ screenId: "streams", params: selectParams(stream.name, { tab: "chat" }) });
     setOpen(true);
   };
+  const streamSelected = picked
+    ? picked.stream === stream.name && !picked.thread
+    : Boolean(coordinator && activeKey === coordinator.ref.key);
   const waiting = ordered.find((entry) => entry.group === "waiting")?.items.length ?? 0;
   const name = streamTitle(stream);
   return (
     <View style={{ marginBottom: 8 }}>
-      {/* The chevron shows the threads; the name opens the stream's coordinator chat and Overview pane in one press. */}
+      {/* The chevron shows the threads; the name shows the stream on the Streams screen. */}
       <View style={styles.streamRow}>
         <Press
           hoverStyle={styles.hover}
@@ -95,7 +99,7 @@ function StreamItem(props: {
           accessibilityLabel={
             waiting ? t("sidebar.openCoordinatorWaiting", { name, count: waiting }) : t("sidebar.openCoordinator", { name })
           }
-          style={[styles.streamName, coordinator && activeKey === coordinator.ref.key && styles.selected]}
+          style={[styles.streamName, streamSelected && styles.selected]}
           onPress={openStream}
         >
           <Text style={styles.name} numberOfLines={1}>
@@ -117,7 +121,7 @@ function StreamItem(props: {
             hoverStyle={styles.hover}
             accessibilityRole="button"
             accessibilityLabel={t("sidebar.openCoordinator", { name })}
-            style={[styles.coordinator, activeKey === coordinator.ref.key && styles.selected]}
+            style={[styles.coordinator, streamSelected && styles.selected]}
             onPress={openStream}
           >
             <Icon name="Bot" size={14} color={theme.colors.accent} />
@@ -156,7 +160,7 @@ function StreamItem(props: {
                         group={group}
                         theme={theme}
                         styles={styles}
-                        activeKey={activeKey}
+                        selected={picked ? picked.thread === reference.id : activeKey === reference.key}
                         pullRequests={pullRequests}
                         onOpen={(ref, workspace) => openStreamThread(client, navigation, stream, ref, workspace)}
                       />
@@ -179,8 +183,9 @@ function StatusView(props: {
   styles: Styles;
   navigation: Navigation;
   activeKey: string | null;
+  picked: Picked | null;
 }) {
-  const { client, streams, theme, styles, navigation, activeKey } = props;
+  const { client, streams, theme, styles, navigation, activeKey, picked } = props;
   const { t } = useTranslation(messages);
   const [sectionsOpen, setSectionsOpen] = useState<Record<string, boolean>>({});
   const { ordered, pullRequests } = useAllStreamThreads(streams.map((stream) => stream.name));
@@ -219,7 +224,7 @@ function StatusView(props: {
                     group={group}
                     theme={theme}
                     styles={styles}
-                    activeKey={activeKey}
+                    selected={picked ? picked.thread === reference.id : activeKey === reference.key}
                     pullRequests={pullRequests}
                     onOpen={onOpen}
                     streamTitles={titles}
@@ -245,6 +250,9 @@ export function makeStreamsSidebarView(client: PluginClientContext) {
     // Hosts before 0.21 have no sidebar view controller, so the way back is Settings → Sidebar there.
     const views = client.sidebarView as PluginClientContext["sidebarView"] | undefined;
     const activeKey = active.agent?.key ?? null;
+    const screenPicked = usePicked();
+    // With an agent tab active, its row stays highlighted; on the Streams screen, what the screen shows.
+    const picked = !active.agent && screenPicked.stream ? screenPicked : null;
     const all = streams.data?.streams ?? [];
     const tab = (value: Mode, label: string) => (
       <Press
@@ -289,7 +297,7 @@ export function makeStreamsSidebarView(client: PluginClientContext) {
         {streams.error ? <Text style={styles.note}>{t("sidebar.readError")}</Text> : null}
         {streams.data && all.length === 0 ? <Text style={styles.note}>{t("sidebar.empty")}</Text> : null}
         {mode === "status" && all.length > 0 ? (
-          <StatusView client={client} streams={all} theme={theme} styles={styles} navigation={navigation} activeKey={activeKey} />
+          <StatusView client={client} streams={all} theme={theme} styles={styles} navigation={navigation} activeKey={activeKey} picked={picked} />
         ) : null}
         {mode === "stream"
           ? all.map((stream) => (
@@ -301,6 +309,7 @@ export function makeStreamsSidebarView(client: PluginClientContext) {
                 styles={styles}
                 navigation={navigation}
                 activeKey={activeKey}
+                picked={picked}
               />
             ))
           : null}

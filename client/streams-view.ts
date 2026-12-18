@@ -1,6 +1,7 @@
 /** Which stream the Streams screen previews, which pane and tab it shows, and its route params. */
 
-export type Selection = { kind: "live"; name: string } | { kind: "archived"; folder: string };
+/** `thread` is the agent id of a thread shown in place of the coordinator chat. */
+export type Selection = { kind: "live"; name: string; thread?: string } | { kind: "archived"; folder: string };
 export type Pane = "empty" | "live" | "stopped" | "archived";
 
 export const TABS = ["chat", "summary", "threads", "artifacts", "usage", "settings"] as const;
@@ -56,14 +57,20 @@ export function tabFromParam(value: string | undefined): Tab {
   return (TABS as readonly string[]).includes(value ?? "") ? (value as Tab) : "summary";
 }
 
-/** Params that open the Streams screen on a stream; `at` makes a repeated request a new visit. */
-export function selectParams(name: string, options: { tab?: Tab; confirm?: Confirm } = {}): Record<string, string> {
+/**
+ * Params that open the Streams screen on a stream, or on one of its threads in the Chat tab; `at` makes
+ * a repeated request a new visit.
+ */
+export function selectParams(name: string, options: { tab?: Tab; confirm?: Confirm; thread?: string } = {}): Record<string, string> {
   const params: Record<string, string> = { select: name, at: String(Date.now()) };
-  if (options.tab) params.tab = options.tab;
+  const tab = options.tab ?? (options.thread ? "chat" : undefined);
+  if (tab) params.tab = tab;
+  if (options.thread) params.thread = options.thread;
   if (options.confirm) params.confirm = options.confirm;
   return params;
 }
 
 export function selectionFromParams(params: Readonly<Record<string, string>>): Selection | null {
-  return params.select ? { kind: "live", name: params.select } : null;
+  if (!params.select) return null;
+  return params.thread ? { kind: "live", name: params.select, thread: params.thread } : { kind: "live", name: params.select };
 }

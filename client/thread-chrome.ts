@@ -22,7 +22,7 @@ interface Registered {
 function openNext(client: PluginClientContext, data: Data, thread: StreamThread) {
   const waiting = data.threads.filter((other) => other.stream === thread.stream && other.group === "waiting");
   const next = waiting.find((other) => other.id === nextWaiting(waiting.map((item) => item.id), thread.id));
-  if (next) goToStream(client, next.stream, { id: next.id, workspaceId: next.workspaceId });
+  if (next) goToStream(client, next.stream, next.id);
 }
 
 function nextPill(client: PluginClientContext, data: Data, thread: StreamThread): Button {
