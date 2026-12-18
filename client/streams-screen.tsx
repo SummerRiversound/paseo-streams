@@ -270,12 +270,14 @@ function StreamRow(props: {
     activity.working ? t("list.working", { count: activity.working }) : null,
     activity.total ? t("list.threads", { count: activity.total }) : null,
   ].filter(Boolean);
-  const row = (
+  // A row opens its coordinator; with nothing to open (stopped, or no coordinator yet) it shows the preview.
+  const open = onOpen && !stopped ? onOpen : undefined;
+  return (
     <Row
-      label={t("list.select", { name: title })}
+      label={open ? t("screen.openStream", { name: title }) : t("list.select", { name: title })}
       selected={selected}
       styles={styles}
-      onPress={onSelect}
+      onPress={open ?? onSelect}
       avatar={<Avatar name={stream.name} title={title} theme={theme} styles={styles} />}
       title={title}
       sub={
@@ -290,21 +292,6 @@ function StreamRow(props: {
       }
       time={activity.last ? ago(t, activity.last) : null}
     />
-  );
-  // Opening from the list skips the preview; a stopped coordinator has nothing to open, as in the preview.
-  if (!onOpen || stopped) return row;
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-      <View style={{ flex: 1, minWidth: 0 }}>{row}</View>
-      <Press
-        accessibilityRole="button"
-        accessibilityLabel={t("screen.openStream", { name: title })}
-        style={styles.button}
-        onPress={onOpen}
-      >
-        <Text style={styles.buttonText}>{t("preview.open")}</Text>
-      </Press>
-    </View>
   );
 }
 
