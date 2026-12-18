@@ -44,7 +44,8 @@ import { BringInPicker } from "./bring-in";
 import { ArtifactsRow, ContextTab, useStreamFiles } from "./files";
 import { ThreadGroups } from "./threads";
 import { EmptyNote, SectionHeader, TAB_BODY_MAX_WIDTH } from "./list-parts";
-import { StreamSettings, StreamUsage } from "./stream-settings";
+import { StreamSettings } from "./stream-settings";
+import { type LiveThread, UsageTab } from "./usage";
 import {
   type Confirm,
   LIST_WIDTH,
@@ -676,6 +677,11 @@ function LivePreview(props: {
   // A thread opens in place of the coordinator chat; with no chat to show it in, in its workspace.
   const openRow = (threadId: string, threadWorkspaceId: string) =>
     chatting ? onThread(threadId) : openInWorkspace(threadId, threadWorkspaceId);
+  // Each live thread's current group, so a Usage row carries the sidebar's mark for it.
+  const liveThreads = useMemo(
+    () => new Map<string, LiveThread>(activity.ordered.flatMap(({ group, items }) => items.map((reference) => [reference.id, { group, reference }] as const))),
+    [activity.ordered],
+  );
   const threadAgent = useThreadAgent(thread);
   const threadGroup = thread ? activity.ordered.find((entry) => entry.items.some((ref) => ref.id === thread))?.group : undefined;
   // A thread asked for from elsewhere (a chat line, the sidebar) while there is no chat opens in its workspace.
@@ -815,7 +821,11 @@ function LivePreview(props: {
           </View>
         );
       case "usage":
-        return <StreamUsage name={stream.name} theme={theme} />;
+        return (
+          <View style={styles.tabBody}>
+            <UsageTab name={stream.name} threads={liveThreads} theme={theme} onOpen={openRow} />
+          </View>
+        );
       case "settings":
         return <StreamSettings name={stream.name} theme={theme} />;
       case "artifacts":
