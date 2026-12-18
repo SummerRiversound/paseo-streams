@@ -1,7 +1,7 @@
 {
   "id": "streams",
-  "name": "Streams",
-  "description": "Inspired by Projects in Claude Code: one coordinator chat starts threads that share instructions and memory, with an Overview pane showing what each thread is doing.",
+  "name": "Streams: Agent Coordinator",
+  "description": "Hand work to one coordinator chat: it starts a parallel agent thread per task, every thread shares the same instructions and memory, and one pane shows what each is doing and what waits on you.",
   "media": [
     "assets/cover.png",
     "assets/demo.mp4",
@@ -16,36 +16,36 @@
   },
   "translations": {
     "ko": {
-      "name": "스트림",
-      "description": "Claude Code의 Projects에서 영감을 얻었습니다. 코디네이터 채팅 하나가 지침과 메모리를 공유하는 스레드를 시작하고, 개요 창에서 각 스레드의 진행 상황을 볼 수 있습니다."
+      "name": "스트림: 에이전트 코디네이터",
+      "description": "코디네이터 채팅 하나에 일을 맡기면 작업마다 병렬 에이전트 스레드를 시작합니다. 모든 스레드가 같은 지침과 메모리를 공유하고, 각 스레드가 하는 일과 내 확인을 기다리는 일을 창 하나에서 볼 수 있습니다."
     },
     "ja": {
-      "name": "ストリーム",
-      "description": "Claude Code の Projects にヒントを得たプラグインです。1 つのコーディネーターのチャットが、指示とメモリを共有するスレッドを開始し、概要ペインで各スレッドの状況を確認できます。"
+      "name": "ストリーム: エージェントコーディネーター",
+      "description": "1 つのコーディネーターのチャットに作業を任せると、タスクごとに並列のエージェントスレッドを開始します。すべてのスレッドが同じ指示とメモリを共有し、各スレッドの作業内容とあなたの確認待ちを 1 つのペインで確認できます。"
     },
     "zh-CN": {
-      "name": "任务流",
-      "description": "灵感来自 Claude Code 中的 Projects：一个协调者聊天启动多个共享指令和记忆的线程，并由概览面板显示每个线程在做什么。"
+      "name": "任务流：Agent 协调者",
+      "description": "把工作交给一个协调者聊天：它为每个任务启动一个并行的 Agent 线程，所有线程共享同样的指令和记忆，一个面板显示每个线程在做什么、哪些事在等你处理。"
     },
     "zh-TW": {
-      "name": "任務流",
-      "description": "靈感來自 Claude Code 的 Projects：一個協調者聊天會啟動共用指示和記憶的執行緒，並由總覽窗格顯示每個執行緒正在做什麼。"
+      "name": "任務流：Agent 協調者",
+      "description": "把工作交給一個協調者聊天：它為每項任務啟動一個平行的 Agent 執行緒，所有執行緒共用相同的指示和記憶，一個窗格顯示每個執行緒正在做什麼、哪些事在等你處理。"
     },
     "es": {
-      "name": "Flujos",
-      "description": "Inspirado en Projects in Claude Code: un chat de coordinador inicia hilos que comparten instrucciones y memoria, con un panel de Vista general que muestra qué hace cada hilo."
+      "name": "Flujos: coordinador de agentes",
+      "description": "Pasa el trabajo a un único chat de coordinador: inicia un hilo de agente en paralelo por tarea, todos los hilos comparten las mismas instrucciones y memoria, y un panel muestra qué hace cada uno y qué espera tu respuesta."
     },
     "pt-BR": {
-      "name": "Fluxos",
-      "description": "Inspirado nos Projects no Claude Code: um chat do coordenador inicia threads que compartilham instruções e memória, com um painel de visão geral que mostra o que cada thread está fazendo."
+      "name": "Fluxos: coordenador de agentes",
+      "description": "Entregue o trabalho a um único chat do coordenador: ele inicia uma thread de agente em paralelo para cada tarefa, todas as threads compartilham as mesmas instruções e memória, e um painel mostra o que cada uma está fazendo e o que espera por você."
     },
     "de": {
-      "name": "Streams",
-      "description": "Inspiriert von Projects in Claude Code: Ein Koordinator-Chat startet Threads, die Anweisungen und Memory teilen, und ein Übersichtsbereich zeigt, was jeder Thread gerade tut."
+      "name": "Streams: Agent-Koordinator",
+      "description": "Gib Arbeit an einen einzigen Koordinator-Chat: Er startet pro Aufgabe einen parallelen Agent-Thread, alle Threads teilen dieselben Anweisungen und dasselbe Memory, und ein Bereich zeigt, was jeder Thread tut und was auf dich wartet."
     },
     "fr": {
-      "name": "Flux",
-      "description": "Inspiré de Projects in Claude Code : un chat de coordinateur démarre des fils qui partagent instructions et mémoire, avec un volet Vue d’ensemble qui montre ce que fait chaque fil."
+      "name": "Flux : coordinateur d’agents",
+      "description": "Confiez le travail à un seul chat de coordinateur : il démarre un fil d’agent en parallèle par tâche, tous les fils partagent les mêmes instructions et la même mémoire, et un volet montre ce que fait chacun et ce qui attend votre réponse."
     }
   }
 }
