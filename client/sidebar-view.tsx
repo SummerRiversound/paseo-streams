@@ -7,16 +7,15 @@ import {
   useAgents,
   useRpc,
   useTranslation,
-  useWorkspace,
-  useWorkspaces,
 } from "@getpaseo/plugin/client";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { type StreamRecord, streamsListRpc } from "../shared/rpc";
 import type { Group } from "../shared/status";
-import { STREAM_LABEL, streamTitle } from "../shared/streams";
+import { streamTitle } from "../shared/streams";
 import { ringColor, useStreamThreads } from "./stream-threads";
 import { Chevron, Press, PulseDot } from "./motion";
 import { openThread } from "./navigate";
@@ -24,9 +23,6 @@ import { messages } from "./i18n";
 
 type Styles = ReturnType<typeof makeStyles>;
 type Navigation = PluginSidebarViewProps["navigation"];
-
-/** Paseo's workspace indicators, in the order its own sidebar groups them. */
-const INDICATORS = ["needs_input", "failed", "attention", "running", "done"];
 
 function makeStyles(theme: PluginTheme) {
   return {
@@ -172,73 +168,35 @@ function StreamItem(props: {
   );
 }
 
-function WorkspaceItem(props: {
-  reference: WorkspaceRef;
-  theme: PluginTheme;
-  styles: Styles;
-  navigation: Navigation;
-  active: boolean;
-}) {
-  const { reference, theme, styles, navigation, active } = props;
-  const { t } = useTranslation(messages);
-  const workspace = useWorkspace(reference, (item) => ({
-    title: item.title ?? item.name,
-    project: item.projectDisplayName,
-    indicator: item.indicator,
-  }));
-  if (!workspace) return null;
-  const color =
-    workspace.indicator === "needs_input"
-      ? theme.colors.statusWarning
-      : workspace.indicator === "failed"
-        ? theme.colors.statusDanger
-        : workspace.indicator === "running"
-          ? theme.colors.accent
-          : theme.colors.statusSuccess;
-  return (
-    <Press
-      hoverStyle={styles.hover}
-      accessibilityRole="button"
-      accessibilityLabel={t("sidebar.openWorkspace", { name: workspace.title ?? "" })}
-      style={[styles.row, active && styles.selected]}
-      onPress={() => navigation.openWorkspace(reference)}
-    >
-      <View style={[styles.dot, { backgroundColor: color }]} />
-      <Text style={styles.label} numberOfLines={1}>
-        {workspace.title}
-      </Text>
-      <Text style={styles.secondary} numberOfLines={1}>
-        {workspace.project}
-      </Text>
-    </Press>
-  );
-}
-
 export function makeStreamsSidebarView(client: PluginClientContext) {
   return function StreamsSidebarView({ theme, navigation, active }: PluginSidebarViewProps) {
     const styles = useMemo(() => makeStyles(theme), [theme]);
     const { t } = useTranslation(messages);
     const list = useRpc(streamsListRpc);
     const streams = useQuery({ queryKey: ["streams", "list"], queryFn: () => list({}), refetchInterval: 30_000 });
-    // Coordinators and threads already show under STREAMS, so their workspaces leave the list below,
-    // as a Claude project's sessions stay out of its plain session list.
-    const streamWorkspaces = useAgents({
-      where: (agent) => Boolean(agent.labels[STREAM_LABEL]),
-      groupBy: (agent) => agent.workspace.key,
-    });
-    const hidden = new Set(streamWorkspaces.map((group) => group.key));
-    const workspaces = useWorkspaces({
-      where: (workspace) => !workspace.background && !hidden.has(workspace.ref.key),
-      orderBy: ["statusEnteredAt", "desc"],
-      groupBy: (workspace) => ({ key: workspace.indicator, title: workspace.indicatorLabel ?? undefined }),
-    });
-    const groups = [...workspaces].sort((a, b) => INDICATORS.indexOf(a.key) - INDICATORS.indexOf(b.key));
+    // Workspaces stay in Paseo's own sidebar, with its filters, badges and pins; this view lists streams only.
+    // Hosts before 0.21 have no sidebar view controller, so the way back is Settings → Sidebar there.
+    const views = client.sidebarView as PluginClientContext["sidebarView"] | undefined;
     const activeKey = active.agent?.key ?? null;
     return (
       <ScrollView contentContainerStyle={styles.list}>
-        {/* The sidebar's own Streams row (with its waiting count) heads this list, as the mock's Projects row does. */}
+        {views ? (
+          <Press
+            hoverStyle={styles.hover}
+            accessibilityRole="button"
+            accessibilityLabel={t("sidebar.showWorkspaces")}
+            style={styles.row}
+            onPress={() => void views.selectDefault()}
+          >
+            <Icon name="ArrowLeft" size={12} color={theme.colors.foregroundMuted} />
+            <Text style={[styles.label, { color: theme.colors.foregroundMuted }]}>{t("sidebar.workspaces")}</Text>
+          </Press>
+        ) : null}
         {streams.error ? (
           <Text style={[styles.secondary, { paddingHorizontal: 12 }]}>{t("sidebar.readError")}</Text>
+        ) : null}
+        {streams.data && streams.data.streams.length === 0 ? (
+          <Text style={[styles.secondary, { paddingHorizontal: 12, paddingTop: 8 }]}>{t("sidebar.empty")}</Text>
         ) : null}
         {(streams.data?.streams ?? []).map((stream) => (
           <StreamItem
@@ -250,21 +208,6 @@ export function makeStreamsSidebarView(client: PluginClientContext) {
             navigation={navigation}
             activeKey={activeKey}
           />
-        ))}
-        {groups.map((group) => (
-          <View key={group.key}>
-            <Text style={styles.section}>{(group.title ?? group.key).toUpperCase()}</Text>
-            {group.items.map((reference) => (
-              <WorkspaceItem
-                key={reference.key}
-                reference={reference}
-                theme={theme}
-                styles={styles}
-                navigation={navigation}
-                active={active.workspace?.key === reference.key}
-              />
-            ))}
-          </View>
         ))}
       </ScrollView>
     );

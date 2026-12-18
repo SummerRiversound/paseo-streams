@@ -162,7 +162,7 @@ const en = {
   coordinator: "Coordinator",
   loading: "Loading…",
   cancel: "Cancel",
-  sidebarViewDescription: "Streams with their threads by state, then your workspaces.",
+  sidebarViewDescription: "Streams with their threads by state.",
   openStreamThreads: "Open stream threads",
   group: {
     ready: "Ready for review",
@@ -222,7 +222,10 @@ const en = {
     streamWaiting: "Stream {{name}}, {{count}} waiting on you",
     openCoordinator: "Open the coordinator of {{name}}",
     openThread: "Open thread {{title}}, {{group}}",
-    openWorkspace: "Open workspace {{name}}",
+    workspaces: "Workspaces",
+    showWorkspaces: "Back to the workspace list",
+    toggleView: "Switch between the Streams sidebar and the workspace list",
+    empty: "No streams yet.",
   },
   header: {
     waitingDot: "A thread waits on you",
@@ -438,7 +441,7 @@ const ko = {
   coordinator: "코디네이터",
   loading: "불러오는 중…",
   cancel: "취소",
-  sidebarViewDescription: "스트림과 상태별 스레드, 그 아래 워크스페이스를 보여 줍니다.",
+  sidebarViewDescription: "스트림과 상태별 스레드를 보여 줍니다.",
   openStreamThreads: "스트림 스레드 열기",
   group: {
     ready: "검토 대기",
@@ -497,7 +500,10 @@ const ko = {
     streamWaiting: "{{name}} 스트림, 응답 필요 {{count}}개",
     openCoordinator: "{{name}} 코디네이터 열기",
     openThread: "{{title}} 스레드 열기, {{group}}",
-    openWorkspace: "{{name}} 워크스페이스 열기",
+    workspaces: "워크스페이스",
+    showWorkspaces: "워크스페이스 목록으로 돌아가기",
+    toggleView: "스트림 사이드바와 워크스페이스 목록 전환",
+    empty: "아직 스트림이 없습니다.",
   },
   header: {
     waitingDot: "응답이 필요한 스레드가 있습니다",
