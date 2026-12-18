@@ -40,9 +40,10 @@ export function makeStyles(theme: PluginTheme) {
     groupName: { color: c.foregroundMuted, fontSize: 12, fontWeight: "500" as const, flex: 1 },
     groupCount: { color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums" as const] },
     thread: { ...center, gap: 8, height: 30, marginHorizontal: 8, paddingLeft: 36, paddingRight: 8, borderRadius: 7 },
-    threadTwo: { ...center, gap: 8, paddingVertical: 5, marginHorizontal: 8, paddingLeft: 22, paddingRight: 8, borderRadius: 7 },
+    threadTwo: { flexDirection: "row" as const, alignItems: "flex-start" as const, gap: 8, paddingVertical: 5, marginHorizontal: 8, paddingLeft: 8, paddingRight: 8, borderRadius: 7 },
     title: { color: c.foreground, fontSize: 13, flex: 1 },
-    meta: { color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums" as const], maxWidth: 96 },
+    meta: { color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums" as const], maxWidth: 72 },
+    subline: { color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums" as const] },
     mark: { width: 12, alignItems: "center" as const },
     dot: { width: 8, height: 8, borderRadius: 4 },
     section: { ...center, gap: 8, height: 30, marginTop: 14, paddingHorizontal: 16 },
@@ -112,7 +113,7 @@ function ResolveButton({ reference, resolved, theme }: { reference: AgentRef; re
   );
 }
 
-/** One thread: in the tree with its status mark, in the By status view with its stream's name instead. */
+/** One thread with its status mark; in the By status view its stream's name takes the time's place. */
 export function ThreadRow(props: {
   reference: AgentRef;
   group: Group;
@@ -161,14 +162,16 @@ export function ThreadRow(props: {
       onHoverOut={() => setHovered(false)}
       accessibilityRole="button"
       accessibilityLabel={t("sidebar.openThread", { title: thread.title, group: t(`group.${group}`) })}
-      style={[twoLines ? styles.threadTwo : styles.thread, byStatus && !twoLines && { paddingLeft: 22 }, selected && styles.selected]}
+      style={[twoLines ? styles.threadTwo : styles.thread, byStatus && !twoLines && { paddingLeft: 8 }, selected && styles.selected]}
       onPress={() => onOpen(reference, thread.workspace, thread.stream)}
     >
-      {byStatus ? null : <Mark group={group} theme={theme} styles={styles} />}
+      <View style={twoLines ? { height: 18, justifyContent: "center" } : null}>
+        <Mark group={group} theme={theme} styles={styles} />
+      </View>
       {twoLines ? (
         <View style={{ flex: 1 }}>
           {title}
-          <Text style={[styles.meta, { maxWidth: undefined }]} numberOfLines={1}>
+          <Text style={styles.subline} numberOfLines={1}>
             {`${streamName} · ${ageText}`}
           </Text>
         </View>

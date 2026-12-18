@@ -140,7 +140,7 @@ function StreamItem(props: {
                     accessibilityRole="button"
                     accessibilityState={{ expanded: shown }}
                     pressScale={1}
-                    style={styles.groupRow}
+                    style={[styles.groupRow, { paddingLeft: 36 }]}
                     onPress={() => setGroupsOpen((value) => ({ ...value, [group]: !shown }))}
                   >
                     {label}
