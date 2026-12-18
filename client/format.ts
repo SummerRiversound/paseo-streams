@@ -25,3 +25,23 @@ export function draftShortcutKeys(os: string, userAgent: string): string {
   if (os === "web" && /Mac|iPhone|iPad/.test(userAgent)) return "⌘↩";
   return "Ctrl+Enter";
 }
+
+const FILE_ICONS: Record<string, string> = {
+  md: "FileText",
+  png: "Image",
+  jpg: "Image",
+  jpeg: "Image",
+  gif: "Image",
+  webp: "Image",
+  csv: "Sheet",
+  tsv: "Sheet",
+  xlsx: "Sheet",
+  pdf: "FileType",
+};
+
+/** The Lucide icon a file row shows: Folder for a folder, else by extension, else File. */
+export function fileIconName(name: string, isDirectory: boolean): string {
+  if (isDirectory) return "Folder";
+  const dot = name.lastIndexOf(".");
+  return (dot > 0 && FILE_ICONS[name.slice(dot + 1).toLowerCase()]) || "File";
+}

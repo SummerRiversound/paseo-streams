@@ -78,18 +78,19 @@ export function openStreamThread(
   } else navigation.openAgent(reference);
 }
 
-export function Mark({ group, theme, styles }: { group: Group; theme: PluginTheme; styles: Styles }) {
+/** A thread's group mark; `color` replaces its colour (`statusDanger` for a thread that errored). */
+export function Mark({ group, theme, styles, color }: { group: Group; theme: PluginTheme; styles: Styles; color?: string }) {
   const c = theme.colors;
   return (
     <View style={styles.mark}>
       {group === "waiting" ? (
-        <PulseDot color={c.statusWarning} size={8} />
+        <PulseDot color={color ?? c.statusWarning} size={8} />
       ) : group === "landing" ? (
-        <Icon name="GitMerge" size={12} color={c.statusSuccess} />
+        <Icon name="GitMerge" size={12} color={color ?? c.statusSuccess} />
       ) : group === "resolved" ? (
-        <Icon name="CircleCheck" size={12} color={c.foregroundMuted} />
+        <Icon name="CircleCheck" size={12} color={color ?? c.foregroundMuted} />
       ) : (
-        <View style={[styles.dot, { backgroundColor: ringColor(theme, group) }]} />
+        <View style={[styles.dot, { backgroundColor: color ?? ringColor(theme, group) }]} />
       )}
     </View>
   );

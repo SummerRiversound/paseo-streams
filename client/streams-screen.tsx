@@ -42,6 +42,7 @@ import { NewStreamDialog } from "./new-stream-dialog";
 import { BringInPicker } from "./bring-in";
 import { ArtifactsRow, ContextTab, useStreamFiles } from "./files";
 import { ThreadGroups } from "./threads";
+import { EmptyNote, TAB_BODY_MAX_WIDTH } from "./list-parts";
 import { StreamSettings, StreamUsage } from "./stream-settings";
 import {
   type Confirm,
@@ -180,6 +181,8 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     calloutLabel: { fontSize: 12, fontWeight: "600" as const },
     body: { color: c.foreground, fontSize: 14 },
     note: { color: c.foregroundMuted, fontSize: 13 },
+    // A tab's body stops at 720px, left-aligned with the tab bar.
+    tabBody: { width: "100%" as const, maxWidth: TAB_BODY_MAX_WIDTH },
     error: { color: c.statusDanger, fontSize: 13 },
     empty: { flex: 1, alignItems: "center" as const, justifyContent: "center" as const, gap: 8, minHeight: 320 },
     welcome: { ...(compact ? { paddingHorizontal: 6 } : { flex: 1 }), alignItems: "center" as const, justifyContent: "center" as const, gap: 12, paddingVertical: 32 },
@@ -742,22 +745,42 @@ function LivePreview(props: {
                     })
               }
             />
-            {workspaceId ? <ArtifactsRow files={artifacts} theme={theme} workspaceId={workspaceId} onOpened={openWorkspace} /> : null}
+            {workspaceId ? (
+              <ArtifactsRow
+                files={artifacts}
+                theme={theme}
+                workspaceId={workspaceId}
+                onOpened={openWorkspace}
+                pane={beside}
+                onSeeAll={() => (tabs.includes("artifacts") ? onTab("artifacts") : onSide("artifacts"))}
+              />
+            ) : null}
           </>
         );
       case "threads":
         return (
-          activity.total ? (
-            <ThreadGroups
-              ordered={activity.ordered}
-              pullRequests={activity.pullRequests}
-              theme={theme}
-              compact={compact}
-              onOpen={openRow}
-            />
-          ) : (
-            <Text style={styles.note}>{t("panel.empty")}</Text>
-          )
+          <View style={!beside && styles.tabBody}>
+            {activity.total ? (
+              <ThreadGroups
+                ordered={activity.ordered}
+                pullRequests={activity.pullRequests}
+                theme={theme}
+                pane={beside}
+                selectedId={chatting ? (thread ?? null) : undefined}
+                coordinator={
+                  chatting
+                    ? () => {
+                        onThread(null);
+                        onTab("chat");
+                      }
+                    : undefined
+                }
+                onOpen={openRow}
+              />
+            ) : (
+              <EmptyNote icon="ListTree" text={t("panel.empty")} theme={theme} />
+            )}
+          </View>
         );
       case "usage":
         return <StreamUsage name={stream.name} theme={theme} />;
@@ -765,20 +788,23 @@ function LivePreview(props: {
         return <StreamSettings name={stream.name} theme={theme} />;
       case "artifacts":
         return (
-          files.data && workspaceId ? (
-            <ContextTab
-              folder={files.data.folder}
-              context={files.data.context}
-              artifacts={files.data.artifacts}
-              theme={theme}
-              workspaceId={workspaceId}
-              onOpened={openWorkspace}
-            />
-          ) : (
-            <Text style={files.error ? styles.error : styles.note}>
-              {files.error ? t("panel.folderError", { message: files.error.message }) : t("loading")}
-            </Text>
-          )
+          <View style={!beside && styles.tabBody}>
+            {files.data && workspaceId ? (
+              <ContextTab
+                folder={files.data.folder}
+                context={files.data.context}
+                artifacts={files.data.artifacts}
+                theme={theme}
+                workspaceId={workspaceId}
+                onOpened={openWorkspace}
+                pane={beside}
+              />
+            ) : (
+              <Text style={files.error ? styles.error : styles.note}>
+                {files.error ? t("panel.folderError", { message: files.error.message }) : t("loading")}
+              </Text>
+            )}
+          </View>
         );
       case "inbox":
         return (
