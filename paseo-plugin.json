@@ -2,14 +2,17 @@
   "id": "streams",
   "name": "Streams: Agent Coordinator",
   "description": "Hand work to one coordinator chat: it starts a parallel agent thread per task, every thread shares the same instructions and memory, and one pane shows what each is doing and what waits on you.",
+  "icon": "assets/icon.png",
   "media": [
     "assets/cover.png",
     "assets/demo.mp4",
-    "assets/stream.png",
+    "assets/inbox.png",
     "assets/new-stream.png",
     "assets/overview.png",
     "assets/thread.png",
-    "assets/sidebar.png"
+    "assets/sidebar.png",
+    "assets/settings.png",
+    "assets/phone.png"
   ],
   "requirements": {
     "paseo": ">=0.19.1"
@@ -17,7 +20,18 @@
   "translations": {
     "ko": {
       "name": "스트림: 에이전트 코디네이터",
-      "description": "코디네이터 채팅 하나에 일을 맡기면 작업마다 병렬 에이전트 스레드를 시작합니다. 모든 스레드가 같은 지침과 메모리를 공유하고, 각 스레드가 하는 일과 내 확인을 기다리는 일을 창 하나에서 볼 수 있습니다."
+      "description": "코디네이터 채팅 하나에 일을 맡기면 작업마다 병렬 에이전트 스레드를 시작합니다. 모든 스레드가 같은 지침과 메모리를 공유하고, 각 스레드가 하는 일과 내 확인을 기다리는 일을 창 하나에서 볼 수 있습니다.",
+      "media": [
+        "assets/cover.ko.png",
+        "assets/demo.mp4",
+        "assets/inbox.ko.png",
+        "assets/new-stream.png",
+        "assets/overview.png",
+        "assets/thread.png",
+        "assets/sidebar.png",
+        "assets/settings.png",
+        "assets/phone.png"
+      ]
     },
     "ja": {
       "name": "ストリーム: エージェントコーディネーター",
@@ -25,7 +39,18 @@
     },
     "zh-CN": {
       "name": "任务流：Agent 协调者",
-      "description": "把工作交给一个协调者聊天：它为每个任务启动一个并行的 Agent 线程，所有线程共享同样的指令和记忆，一个面板显示每个线程在做什么、哪些事在等你处理。"
+      "description": "把工作交给一个协调者聊天：它为每个任务启动一个并行的 Agent 线程，所有线程共享同样的指令和记忆，一个面板显示每个线程在做什么、哪些事在等你处理。",
+      "media": [
+        "assets/cover.zh-CN.png",
+        "assets/demo.mp4",
+        "assets/inbox.zh-CN.png",
+        "assets/new-stream.png",
+        "assets/overview.png",
+        "assets/thread.png",
+        "assets/sidebar.png",
+        "assets/settings.png",
+        "assets/phone.png"
+      ]
     },
     "zh-TW": {
       "name": "任務流：Agent 協調者",
