@@ -118,20 +118,39 @@ function StreamItem(props: {
   const waiting = ordered.find((entry) => entry.group === "waiting")?.items.length ?? 0;
   return (
     <View>
-      <Press
-        hoverStyle={styles.hover}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={waiting ? t("sidebar.streamWaiting", { name: streamTitle(stream), count: waiting }) : t("sidebar.stream", { name: streamTitle(stream) })}
-        style={styles.row}
-        onPress={() => setOpen((value) => !value)}
-      >
-        <Chevron open={open} color={theme.colors.foregroundMuted} size={12} />
-        <Text style={styles.label} numberOfLines={1}>
-          {streamTitle(stream)}
-        </Text>
-        {waiting ? <WaitingBadge count={waiting} theme={theme} styles={styles} /> : null}
-      </Press>
+      {/* The chevron shows the threads; the name opens the stream's own coordinator in one press. */}
+      <View style={[styles.row, { paddingHorizontal: 0, gap: 0 }]}>
+        <Press
+          hoverStyle={styles.hover}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          accessibilityLabel={t("sidebar.toggleThreads", { name: streamTitle(stream) })}
+          style={[styles.row, { paddingLeft: 12, paddingRight: 6 }]}
+          onPress={() => setOpen((value) => !value)}
+        >
+          <Chevron open={open} color={theme.colors.foregroundMuted} size={12} />
+        </Press>
+        <Press
+          hoverStyle={styles.hover}
+          accessibilityRole="button"
+          accessibilityLabel={
+            waiting
+              ? t("sidebar.openCoordinatorWaiting", { name: streamTitle(stream), count: waiting })
+              : t("sidebar.openCoordinator", { name: streamTitle(stream) })
+          }
+          style={[styles.row, { flex: 1, paddingLeft: 2 }, coordinator && activeKey === coordinator.ref.key && styles.selected]}
+          onPress={() => {
+            if (!coordinator) return setOpen((value) => !value);
+            navigation.openAgent(coordinator.ref);
+            setOpen(true);
+          }}
+        >
+          <Text style={styles.label} numberOfLines={1}>
+            {streamTitle(stream)}
+          </Text>
+          {waiting ? <WaitingBadge count={waiting} theme={theme} styles={styles} /> : null}
+        </Press>
+      </View>
       {open && coordinator ? (
         <>
           <Press

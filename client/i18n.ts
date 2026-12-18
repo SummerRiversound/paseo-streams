@@ -241,9 +241,9 @@ const en = {
   },
   sidebar: {
     readError: "Could not read streams.",
-    stream: "Stream {{name}}",
-    streamWaiting: "Stream {{name}}, {{count}} waiting on you",
     openCoordinator: "Open the coordinator of {{name}}",
+    openCoordinatorWaiting: "Open the coordinator of {{name}}, {{count}} waiting on you",
+    toggleThreads: "Show or hide the threads of {{name}}",
     openThread: "Open thread {{title}}, {{group}}",
     workspaces: "Workspaces",
     showWorkspaces: "Back to the workspace list",
@@ -542,9 +542,9 @@ const ko = {
   },
   sidebar: {
     readError: "스트림을 읽지 못했습니다.",
-    stream: "{{name}} 스트림",
-    streamWaiting: "{{name}} 스트림, 응답 필요 {{count}}개",
     openCoordinator: "{{name}} 코디네이터 열기",
+    openCoordinatorWaiting: "{{name}} 코디네이터 열기, 응답 필요 {{count}}개",
+    toggleThreads: "{{name}} 스레드 목록 펼치기·접기",
     openThread: "{{title}} 스레드 열기, {{group}}",
     workspaces: "워크스페이스",
     showWorkspaces: "워크스페이스 목록으로 돌아가기",
