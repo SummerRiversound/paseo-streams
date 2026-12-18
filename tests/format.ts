@@ -1,11 +1,19 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { draftShortcutKeys, fileIconName, formatCount, formatPercent, formatUsd } from "../client/format";
+import { countTone, draftShortcutKeys, fileIconName, formatCount, formatPercent, formatUsd } from "../client/format";
 
 test("counts follow the app language, not the device's", () => {
   assert.equal(formatCount(16000, "de"), "16.000");
   assert.equal(formatCount(16000, "en"), "16,000");
+});
+
+test("a character count warns past 90% of its limit and is over only past the limit itself", () => {
+  assert.equal(countTone(0, 16000), "plain");
+  assert.equal(countTone(14400, 16000), "plain");
+  assert.equal(countTone(14401, 16000), "near");
+  assert.equal(countTone(16000, 16000), "near");
+  assert.equal(countTone(16001, 16000), "over");
 });
 
 test("costs are dollars written the app language's way, and a missing cost is a dash", () => {

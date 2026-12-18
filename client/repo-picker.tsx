@@ -3,7 +3,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 import { foldersSuggestRpc } from "../shared/rpc";
 import { messages } from "./i18n";
 import { Press } from "./motion";
@@ -45,6 +45,8 @@ function makeStyles(theme: PluginTheme) {
     },
     chipText: { color: c.foreground, fontSize: 13 },
     why: { color: c.foregroundMuted, fontSize: 12 },
+    repoRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
+    repoName: { color: c.foreground, fontSize: 14 },
   };
 }
 type Styles = ReturnType<typeof makeStyles>;
@@ -159,5 +161,41 @@ export function PathChip(props: {
         <Icon name="X" size={12} color={theme.colors.foregroundMuted} />
       </Press>
     </View>
+  );
+}
+
+/**
+ * A stream's repository as a settings row: its folder name over its path, "Folder not found" when it is gone
+ * from disk, and a remove X that shows on hover (always on touch devices, which have no hover).
+ */
+export function RepoRow(props: { path: string; missing: boolean; theme: PluginTheme; onRemove: () => void }) {
+  const { path, missing, theme, onRemove } = props;
+  const styles = useMemo(() => makeStyles(theme), [theme]);
+  const { t } = useTranslation(messages);
+  const [hovered, setHovered] = useState(false);
+  return (
+    <Press accessible={false} pressScale={1} style={styles.repoRow} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}>
+      <Icon name="FolderGit2" size={16} color={theme.colors.foregroundMuted} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.repoName} numberOfLines={1}>
+          {lastPart(path)}
+        </Text>
+        <Text style={styles.why} numberOfLines={1} ellipsizeMode="middle">
+          {short(path)}
+        </Text>
+      </View>
+      {missing ? <Text style={[styles.why, { color: theme.colors.statusWarning }]}>{t("settings.repoNotFound")}</Text> : null}
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={t("dialog.remove", { name: lastPart(path) })}
+        hitSlop={6}
+        onFocus={() => setHovered(true)}
+        onBlur={() => setHovered(false)}
+        style={{ opacity: hovered || Platform.OS !== "web" ? 1 : 0 }}
+        onPress={onRemove}
+      >
+        <Icon name="X" size={14} color={theme.colors.foregroundMuted} />
+      </Press>
+    </Press>
   );
 }
