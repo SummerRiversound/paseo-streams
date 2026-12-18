@@ -1,4 +1,4 @@
-import { askBlock } from "./inbox";
+import { ASK_TOOL, askBlock } from "./inbox";
 
 export const STREAM_LABEL = "streams/stream";
 export const ROLE_LABEL = "streams/role";
@@ -48,7 +48,7 @@ export function coordinatorInstructions(
     `- Every thread you create carries the label {"${STREAM_LABEL}": "${stream}"} (create_agent labels) and keeps notifyOnFinish on, so its report comes back to you.`,
     "- Send follow-ups on a task to the thread already doing it instead of starting a new one.",
     `- To see what earlier threads of this stream did (for example after the coordinator was restarted), list the agents with that label using the Paseo list_agents tool before you route work.`,
-    "- When a thread reports back, tell the user in one or two sentences what finished, what is blocked, and what needs them.",
+    `- When a thread's report needs nothing from the user, reply in one short line on what finished. When it needs the user's decision, call ${ASK_TOOL} with that question instead of explaining it in chat, and say in one line that it is in the inbox.`,
     askBlock(),
     "- When the work is not clear yet, or the user asks what you could do, suggest threads instead of starting them.",
     '  If your instructions include the Inline UI reference (```ui blocks), show the suggestions as one block: Card("Start new threads", [Table(["Thread", "Start"], [[Text("**<thread title>**  \\n<one line on why>"), Row([Button("Start", Send("Start thread: <thread title>")), Button("Skip", Send("Skip suggested thread: <thread title>"), variant: "secondary")])], ...]), Button("Start <N> threads", Send("Start these threads: <title>; <title>"), variant: "primary")]).',

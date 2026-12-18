@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { Animated, Easing, Text, View } from "react-native";
 import { Press } from "./motion";
 import { z } from "zod";
-import { threadFromToolCall } from "../shared/thread-calls";
+import { threadFromFinishNotice, threadFromToolCall } from "../shared/thread-calls";
 import { STREAM_LABEL } from "../shared/streams";
 import { goToStream, openThread } from "./navigate";
 import { messages } from "./i18n";
@@ -102,7 +102,7 @@ function makeThreadLine(client: PluginClientContext) {
   };
 }
 
-/** Replaces a coordinator's create_agent tool call for a stream thread with a live thread line. */
+/** Replaces a coordinator's create_agent tool call for a stream thread, and a thread's finish notice, with a live thread line. */
 export function addThreadLines(client: PluginClientContext) {
   client.addTimelineTransformer({
     id: "stream-thread",
@@ -110,6 +110,16 @@ export function addThreadLines(client: PluginClientContext) {
     transform({ item }) {
       const thread = threadFromToolCall(item);
       return thread ? { items: [{ type: "plugin", kind: KIND, version: 1, data: { ...thread } }] } : undefined;
+    },
+  });
+  // A finished thread's report already reached the coordinator; the chat keeps only the thread's line.
+  client.addTimelineTransformer({
+    id: "stream-thread-finished",
+    query: { itemType: "user_message" },
+    transform({ item }) {
+      const thread = threadFromFinishNotice(item.text);
+      if (thread === undefined) return undefined;
+      return { items: thread ? [{ type: "plugin", kind: KIND, version: 1, data: { ...thread } }] : [] };
     },
   });
   client.addTimelineRenderer({ kind: KIND, version: 1, schema, Component: makeThreadLine(client) });

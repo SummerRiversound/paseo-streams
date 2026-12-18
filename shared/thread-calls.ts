@@ -34,3 +34,15 @@ export function threadFromToolCall(item: { name: string; status: string; detail:
     failed: item.status === "failed",
   };
 }
+
+const NOTICE_TAG = '<paseo-message kind="agent-notification"';
+
+/**
+ * The thread a "Agent <id> (<title>) finished." notice in a coordinator chat is about: undefined when
+ * the message is no such notice, null when it is one but names no agent id.
+ */
+export function threadFromFinishNotice(text: string): ThreadCall | null | undefined {
+  if (!text.startsWith("Agent ") || !text.includes(NOTICE_TAG)) return undefined;
+  const head = /^Agent ([0-9a-f]{8}-[0-9a-f-]{27}) \((.*)\) finished\./i.exec(text.split("\n", 1)[0]!);
+  return head ? { title: head[2]!, agentId: head[1]!, workspaceId: null, failed: false } : null;
+}
