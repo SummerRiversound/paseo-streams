@@ -120,7 +120,7 @@ function headerButtons(client: PluginClientContext, data: Data, thread: StreamTh
       title: messages.message("chrome.stateTitle"),
       icon: "CircleDot",
       label: stateLabel(client, thread, now),
-      behavior: { kind: "action", onPress: back },
+      behavior: { kind: "action", onPress: () => goToStream(client, thread.stream, thread.id) },
     },
     "thread-pr": {
       title: pr?.number ? messages.message("chrome.openPrNumber", { number: pr.number }) : messages.message("chrome.openPr"),
