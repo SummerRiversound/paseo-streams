@@ -258,6 +258,11 @@ const en = {
     showWorkspaces: "Back to the workspace list",
     toggleView: "Switch between the Streams sidebar and the workspace list",
     empty: "No streams yet.",
+    byStream: "By stream",
+    byStatus: "By status",
+    idleResolved: "Idle · Resolved",
+    noThreads: "No threads yet.",
+    resolveFailed: "Could not update the thread: {{message}}",
   },
   header: {
     waitingDot: "A thread waits on you",
@@ -573,6 +578,11 @@ const ko = {
     showWorkspaces: "워크스페이스 목록으로 돌아가기",
     toggleView: "스트림 사이드바와 워크스페이스 목록 전환",
     empty: "아직 스트림이 없습니다.",
+    byStream: "스트림별",
+    byStatus: "상태별",
+    idleResolved: "유휴 · 해결됨",
+    noThreads: "아직 스레드가 없습니다.",
+    resolveFailed: "스레드 상태를 바꾸지 못했습니다: {{message}}",
   },
   header: {
     waitingDot: "응답이 필요한 스레드가 있습니다",

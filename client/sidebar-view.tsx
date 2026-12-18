@@ -14,72 +14,33 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { type StreamRecord, streamsListRpc } from "../shared/rpc";
-import type { Group } from "../shared/status";
+import { type Group, statusBar, statusSections } from "../shared/status";
 import { streamTitle } from "../shared/streams";
-import { ringColor, useStreamThreads } from "./stream-threads";
+import { ringColor, useAllStreamThreads, useStreamThreads } from "./stream-threads";
 import { Chevron, Press, PulseDot } from "./motion";
-import { openThread, streamPane } from "./navigate";
+import { streamPane } from "./navigate";
+import { COLLAPSED, type Navigation, type Styles, ThreadRow, makeStyles, openStreamThread } from "./sidebar-rows";
 import { messages } from "./i18n";
 
-type Styles = ReturnType<typeof makeStyles>;
-type Navigation = PluginSidebarViewProps["navigation"];
+type Mode = "stream" | "status";
 
-function makeStyles(theme: PluginTheme) {
-  return {
-    list: { paddingTop: 8, paddingBottom: 16 },
-    section: {
-      color: theme.colors.foregroundMuted,
-      fontSize: 11,
-      paddingHorizontal: 12,
-      paddingTop: 14,
-      paddingBottom: 4,
-    },
-    row: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, minHeight: 28, paddingHorizontal: 12 },
-    selected: { backgroundColor: theme.colors.surface2, borderRadius: 6 },
-    hover: { backgroundColor: theme.colors.surface1, borderRadius: 6 },
-    label: { color: theme.colors.foreground, fontSize: 12, lineHeight: 16, flex: 1 },
-    secondary: { color: theme.colors.foregroundMuted, fontSize: 11 },
-    group: { color: theme.colors.foregroundMuted, fontSize: 11, paddingLeft: 32, paddingTop: 6 },
-    dot: { width: 8, height: 8, borderRadius: 4 },
-    ring: { width: 9, height: 9, borderRadius: 5, borderWidth: 1.5 },
-    count: { color: theme.colors.statusWarning, fontSize: 11 },
-  };
-}
+// shortcut: kept in memory only, lost on app reload; move to plugin storage if Paseo adds one for sidebar views
+let lastMode: Mode = "stream";
 
-function WaitingBadge({ count, theme, styles }: { count: number; theme: PluginTheme; styles: Styles }) {
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-      <PulseDot color={theme.colors.statusWarning} size={6} />
-      <Text style={styles.count}>{count}</Text>
-    </View>
-  );
-}
-
-function ThreadItem(props: {
-  reference: AgentRef;
-  group: Group;
-  theme: PluginTheme;
-  styles: Styles;
-  onOpen: (reference: AgentRef, workspace: WorkspaceRef) => void;
-  activeKey: string | null;
-}) {
-  const { reference, group, theme, styles, onOpen, activeKey } = props;
+function StatusBar({ ordered, theme, styles }: { ordered: { group: Group; items: readonly AgentRef[] }[]; theme: PluginTheme; styles: Styles }) {
   const { t } = useTranslation(messages);
-  const thread = useAgent(reference, (agent) => ({ title: agent.title ?? agent.id, workspace: agent.workspace }));
-  if (thread === null) return null;
+  const segments = statusBar(Object.fromEntries(ordered.map(({ group, items }) => [group, items.length])));
+  if (segments.length === 0) return null;
   return (
-    <Press
-      hoverStyle={styles.hover}
-      accessibilityRole="button"
-      accessibilityLabel={t("sidebar.openThread", { title: thread.title, group: t(`group.${group}`) })}
-      style={[styles.row, { paddingLeft: 40 }, activeKey === reference.key && styles.selected]}
-      onPress={() => onOpen(reference, thread.workspace)}
+    <View
+      accessible
+      accessibilityLabel={segments.map(({ key, count }) => `${t(`group.${key}`)} ${count}`).join(", ")}
+      style={styles.bar}
     >
-      <View style={[styles.ring, { borderColor: ringColor(theme, group) }]} />
-      <Text style={styles.label} numberOfLines={1}>
-        {thread.title}
-      </Text>
-    </Press>
+      {segments.map(({ key, count }) => (
+        <View key={key} style={{ flex: count, backgroundColor: ringColor(theme, key) }} />
+      ))}
+    </View>
   );
 }
 
@@ -94,6 +55,7 @@ function StreamItem(props: {
   const { client, stream, theme, styles, navigation, activeKey } = props;
   const { t } = useTranslation(messages);
   const [open, setOpen] = useState(false);
+  const [groupsOpen, setGroupsOpen] = useState<Record<string, boolean>>({});
   // The view spans hosts, so a bare agent id does not resolve here; look up the coordinator's ref first.
   const [coordinatorRef] = useAgents({ where: (agent) => agent.id === stream.coordinatorId });
   const coordinator = useAgent(coordinatorRef ?? "", (agent) => ({
@@ -103,19 +65,7 @@ function StreamItem(props: {
     labels: agent.labels,
     workspace: agent.workspace,
   }));
-  const { ordered } = useStreamThreads(coordinator);
-  // Same place as the Threads panel opens it: beside the Threads list, or the thread's own worktree workspace.
-  const openThreadItem = (reference: AgentRef, workspace: WorkspaceRef) => {
-    if (stream.workspaceId && stream.coordinatorId && workspace.id === stream.workspaceId) {
-      openThread(client, undefined, {
-        threadId: reference.id,
-        threadWorkspaceId: workspace.id,
-        coordinatorId: stream.coordinatorId,
-        coordinatorWorkspaceId: stream.workspaceId,
-      });
-      navigation.openWorkspace(workspace);
-    } else navigation.openAgent(reference);
-  };
+  const { ordered, pullRequests } = useStreamThreads(coordinator);
   // Like Open on the Streams screen: the coordinator chat with the Overview pane beside it, not a bare chat.
   const openStream = () => {
     if (!coordinator) return setOpen((value) => !value);
@@ -124,70 +74,162 @@ function StreamItem(props: {
     setOpen(true);
   };
   const waiting = ordered.find((entry) => entry.group === "waiting")?.items.length ?? 0;
+  const name = streamTitle(stream);
   return (
-    <View>
+    <View style={{ marginBottom: 8 }}>
       {/* The chevron shows the threads; the name opens the stream's coordinator chat and Overview pane in one press. */}
-      <View style={[styles.row, { paddingHorizontal: 0, gap: 0 }]}>
+      <View style={styles.streamRow}>
         <Press
           hoverStyle={styles.hover}
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
-          accessibilityLabel={t("sidebar.toggleThreads", { name: streamTitle(stream) })}
-          style={[styles.row, { paddingLeft: 12, paddingRight: 6 }]}
+          accessibilityLabel={t("sidebar.toggleThreads", { name })}
+          style={styles.chevron}
           onPress={() => setOpen((value) => !value)}
         >
-          <Chevron open={open} color={theme.colors.foregroundMuted} size={12} />
+          <Chevron open={open} color={theme.colors.foregroundMuted} size={14} />
         </Press>
         <Press
           hoverStyle={styles.hover}
           accessibilityRole="button"
           accessibilityLabel={
-            waiting
-              ? t("sidebar.openCoordinatorWaiting", { name: streamTitle(stream), count: waiting })
-              : t("sidebar.openCoordinator", { name: streamTitle(stream) })
+            waiting ? t("sidebar.openCoordinatorWaiting", { name, count: waiting }) : t("sidebar.openCoordinator", { name })
           }
-          style={[styles.row, { flex: 1, paddingLeft: 2 }, coordinator && activeKey === coordinator.ref.key && styles.selected]}
+          style={[styles.streamName, coordinator && activeKey === coordinator.ref.key && styles.selected]}
           onPress={openStream}
         >
-          <Text style={styles.label} numberOfLines={1}>
-            {streamTitle(stream)}
+          <Text style={styles.name} numberOfLines={1}>
+            {name}
           </Text>
-          {waiting ? <WaitingBadge count={waiting} theme={theme} styles={styles} /> : null}
+          {waiting ? (
+            <>
+              <PulseDot color={theme.colors.statusWarning} size={6} />
+              <Text style={styles.waiting}>{waiting}</Text>
+            </>
+          ) : null}
         </Press>
       </View>
+      <StatusBar ordered={ordered} theme={theme} styles={styles} />
       {open && coordinator ? (
-        <>
+        <View>
+          <View pointerEvents="none" style={styles.guide} />
           <Press
             hoverStyle={styles.hover}
             accessibilityRole="button"
-            accessibilityLabel={t("sidebar.openCoordinator", { name: streamTitle(stream) })}
-            style={[styles.row, { paddingLeft: 32 }, activeKey === coordinator.ref.key && styles.selected]}
+            accessibilityLabel={t("sidebar.openCoordinator", { name })}
+            style={[styles.coordinator, activeKey === coordinator.ref.key && styles.selected]}
             onPress={openStream}
           >
-            <View style={[styles.dot, { backgroundColor: theme.colors.accent }]} />
-            <Text style={styles.label}>{t("coordinator")}</Text>
+            <Icon name="Bot" size={14} color={theme.colors.accent} />
+            <Text style={styles.coordinatorLabel}>{t("coordinator")}</Text>
           </Press>
-          {ordered.map(({ group, items }) => (
-            <View key={group}>
-              <Text style={styles.group}>
-                {t(`group.${group}`).toUpperCase()} · {items.length}
-              </Text>
-              {items.map((reference) => (
-                <ThreadItem
-                  key={reference.key}
-                  reference={reference}
-                  group={group}
-                  theme={theme}
-                  styles={styles}
-                  onOpen={openThreadItem}
-                  activeKey={activeKey}
-                />
-              ))}
-            </View>
-          ))}
-        </>
+          {ordered.map(({ group, items }) => {
+            const collapsible = COLLAPSED.includes(group);
+            const shown = groupsOpen[group] ?? !collapsible;
+            const label = (
+              <>
+                {collapsible ? <Chevron open={shown} color={theme.colors.foregroundMuted} size={12} /> : null}
+                <Text style={styles.groupName}>{t(`group.${group}`)}</Text>
+                <Text style={styles.groupCount}>{items.length}</Text>
+              </>
+            );
+            return (
+              <View key={group}>
+                {collapsible ? (
+                  <Press
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: shown }}
+                    pressScale={1}
+                    style={styles.groupRow}
+                    onPress={() => setGroupsOpen((value) => ({ ...value, [group]: !shown }))}
+                  >
+                    {label}
+                  </Press>
+                ) : (
+                  <View style={styles.groupRow}>{label}</View>
+                )}
+                {shown
+                  ? items.map((reference) => (
+                      <ThreadRow
+                        key={reference.key}
+                        reference={reference}
+                        group={group}
+                        theme={theme}
+                        styles={styles}
+                        activeKey={activeKey}
+                        pullRequests={pullRequests}
+                        onOpen={(ref, workspace) => openStreamThread(client, navigation, stream, ref, workspace)}
+                      />
+                    ))
+                  : null}
+              </View>
+            );
+          })}
+        </View>
       ) : null}
     </View>
+  );
+}
+
+/** Every thread of every stream by state; idle and resolved share one collapsed section at the bottom. */
+function StatusView(props: {
+  client: PluginClientContext;
+  streams: readonly StreamRecord[];
+  theme: PluginTheme;
+  styles: Styles;
+  navigation: Navigation;
+  activeKey: string | null;
+}) {
+  const { client, streams, theme, styles, navigation, activeKey } = props;
+  const { t } = useTranslation(messages);
+  const [sectionsOpen, setSectionsOpen] = useState<Record<string, boolean>>({});
+  const { ordered, pullRequests } = useAllStreamThreads(streams.map((stream) => stream.name));
+  const titles = new Map(streams.map((stream) => [stream.name, streamTitle(stream)]));
+  const sections = statusSections(ordered.map(({ group, items }) => ({ group, items: items.map((reference) => ({ reference, group })) })));
+  if (sections.length === 0) return <Text style={styles.note}>{t("sidebar.noThreads")}</Text>;
+  const onOpen = (reference: AgentRef, workspace: WorkspaceRef, name: string | undefined) =>
+    openStreamThread(client, navigation, streams.find((stream) => stream.name === name), reference, workspace);
+  return (
+    <>
+      {sections.map(({ section, items }, index) => {
+        const shown = sectionsOpen[section] ?? !COLLAPSED.includes(section);
+        return (
+          <View key={section}>
+            <Press
+              accessibilityRole="button"
+              accessibilityState={{ expanded: shown }}
+              pressScale={1}
+              style={[styles.section, index === 0 && { marginTop: 4 }]}
+              onPress={() => setSectionsOpen((value) => ({ ...value, [section]: !shown }))}
+            >
+              {shown ? null : <Chevron open={false} color={theme.colors.foregroundMuted} size={12} />}
+              <View style={[styles.dot, { width: 6, height: 6, backgroundColor: ringColor(theme, section === "done" ? "idle" : section) }]} />
+              <Text style={styles.sectionName} numberOfLines={1}>
+                {section === "done" ? t("sidebar.idleResolved") : t(`group.${section}`)}
+              </Text>
+              <View style={styles.chip}>
+                <Text style={styles.chipText}>{items.length}</Text>
+              </View>
+            </Press>
+            {shown
+              ? items.map(({ reference, group }) => (
+                  <ThreadRow
+                    key={reference.key}
+                    reference={reference}
+                    group={group}
+                    theme={theme}
+                    styles={styles}
+                    activeKey={activeKey}
+                    pullRequests={pullRequests}
+                    onOpen={onOpen}
+                    streamTitles={titles}
+                  />
+                ))
+              : null}
+          </View>
+        );
+      })}
+    </>
   );
 }
 
@@ -195,43 +237,73 @@ export function makeStreamsSidebarView(client: PluginClientContext) {
   return function StreamsSidebarView({ theme, navigation, active }: PluginSidebarViewProps) {
     const styles = useMemo(() => makeStyles(theme), [theme]);
     const { t } = useTranslation(messages);
+    const [mode, setModeState] = useState<Mode>(lastMode);
+    const setMode = (value: Mode) => setModeState((lastMode = value));
     const list = useRpc(streamsListRpc);
     const streams = useQuery({ queryKey: ["streams", "list"], queryFn: () => list({}), refetchInterval: 30_000 });
     // Workspaces stay in Paseo's own sidebar, with its filters, badges and pins; this view lists streams only.
     // Hosts before 0.21 have no sidebar view controller, so the way back is Settings → Sidebar there.
     const views = client.sidebarView as PluginClientContext["sidebarView"] | undefined;
     const activeKey = active.agent?.key ?? null;
+    const all = streams.data?.streams ?? [];
+    const tab = (value: Mode, label: string) => (
+      <Press
+        accessibilityRole="tab"
+        accessibilityState={{ selected: mode === value }}
+        pressScale={1}
+        style={[styles.tab, mode === value && { backgroundColor: theme.colors.surface2 }]}
+        onPress={() => setMode(value)}
+      >
+        <Text
+          style={
+            mode === value
+              ? { color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }
+              : { color: theme.colors.foregroundMuted, fontSize: 13 }
+          }
+        >
+          {label}
+        </Text>
+      </Press>
+    );
     return (
       <ScrollView contentContainerStyle={styles.list}>
         {views ? (
-          <Press
-            hoverStyle={styles.hover}
-            accessibilityRole="button"
-            accessibilityLabel={t("sidebar.showWorkspaces")}
-            style={styles.row}
-            onPress={() => void views.selectDefault()}
-          >
-            <Icon name="ArrowLeft" size={12} color={theme.colors.foregroundMuted} />
-            <Text style={[styles.label, { color: theme.colors.foregroundMuted }]}>{t("sidebar.workspaces")}</Text>
-          </Press>
+          <>
+            <Press
+              hoverStyle={styles.hover}
+              accessibilityRole="button"
+              accessibilityLabel={t("sidebar.showWorkspaces")}
+              style={styles.back}
+              onPress={() => void views.selectDefault()}
+            >
+              <Icon name="ArrowLeft" size={14} color={theme.colors.foregroundMuted} />
+              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>{t("sidebar.workspaces")}</Text>
+            </Press>
+            <View style={styles.separator} />
+          </>
         ) : null}
-        {streams.error ? (
-          <Text style={[styles.secondary, { paddingHorizontal: 12 }]}>{t("sidebar.readError")}</Text>
+        <View accessibilityRole="tablist" style={styles.tabs}>
+          {tab("stream", t("sidebar.byStream"))}
+          {tab("status", t("sidebar.byStatus"))}
+        </View>
+        {streams.error ? <Text style={styles.note}>{t("sidebar.readError")}</Text> : null}
+        {streams.data && all.length === 0 ? <Text style={styles.note}>{t("sidebar.empty")}</Text> : null}
+        {mode === "status" && all.length > 0 ? (
+          <StatusView client={client} streams={all} theme={theme} styles={styles} navigation={navigation} activeKey={activeKey} />
         ) : null}
-        {streams.data && streams.data.streams.length === 0 ? (
-          <Text style={[styles.secondary, { paddingHorizontal: 12, paddingTop: 8 }]}>{t("sidebar.empty")}</Text>
-        ) : null}
-        {(streams.data?.streams ?? []).map((stream) => (
-          <StreamItem
-            client={client}
-            key={stream.name}
-            stream={stream}
-            theme={theme}
-            styles={styles}
-            navigation={navigation}
-            activeKey={activeKey}
-          />
-        ))}
+        {mode === "stream"
+          ? all.map((stream) => (
+              <StreamItem
+                client={client}
+                key={stream.name}
+                stream={stream}
+                theme={theme}
+                styles={styles}
+                navigation={navigation}
+                activeKey={activeKey}
+              />
+            ))
+          : null}
       </ScrollView>
     );
   };

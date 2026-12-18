@@ -9,6 +9,8 @@ import {
   isWaiting,
   waitingQuestionOf,
   nextWaiting,
+  statusBar,
+  statusSections,
   type PullRequestLike,
   type ThreadState,
 } from "../shared/status";
@@ -118,4 +120,47 @@ test("the waiting question is read only from a non-empty string in metadata", ()
   assert.equal(waitingQuestionOf({ "streams.waiting": "" }), null);
   assert.equal(waitingQuestionOf({ "streams.waiting": 3 }), null);
   assert.equal(waitingQuestionOf({}), null);
+});
+
+test("the status bar runs waiting, working, ready with landing, then idle, and leaves resolved out", () => {
+  assert.deepEqual(statusBar({ idle: 1, resolved: 4, landing: 1, ready: 2, working: 3, waiting: 2 }), [
+    { key: "waiting", count: 2 },
+    { key: "working", count: 3 },
+    { key: "ready", count: 3 },
+    { key: "idle", count: 1 },
+  ]);
+});
+
+test("the status bar drops empty segments and is empty when only resolved threads remain", () => {
+  assert.deepEqual(statusBar({ working: 2, landing: 1 }), [
+    { key: "working", count: 2 },
+    { key: "ready", count: 1 },
+  ]);
+  assert.deepEqual(statusBar({ resolved: 3 }), []);
+});
+
+test("the status view lists waiting, working, ready and landing, then idle and resolved together at the bottom", () => {
+  const sections = statusSections([
+    { group: "ready", items: ["r"] },
+    { group: "resolved", items: ["x"] },
+    { group: "waiting", items: ["w"] },
+    { group: "idle", items: ["i"] },
+    { group: "landing", items: ["l"] },
+    { group: "working", items: ["k"] },
+  ]);
+  assert.deepEqual(sections, [
+    { section: "waiting", items: ["w"] },
+    { section: "working", items: ["k"] },
+    { section: "ready", items: ["r"] },
+    { section: "landing", items: ["l"] },
+    { section: "done", items: ["i", "x"] },
+  ]);
+});
+
+test("the status view leaves out sections with no threads", () => {
+  assert.deepEqual(statusSections([{ group: "working", items: ["k"] }, { group: "idle", items: [] }]), [
+    { section: "working", items: ["k"] },
+  ]);
+  assert.deepEqual(statusSections([{ group: "resolved", items: ["x"] }]), [{ section: "done", items: ["x"] }]);
+  assert.deepEqual(statusSections([]), []);
 });
