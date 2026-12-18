@@ -233,6 +233,12 @@ test("threads are told to call the waiting tool when they end a turn on a questi
   assert.equal(coord.some((block) => block.includes(WAITING_TOOL)), false);
 });
 
+test("the coordinator answers a thread report that needs nothing in one line and posts one that needs the user to the inbox", () => {
+  const added = streamOpen(openRequest(coordinator.labels), noInstructions)?.appendSystemPrompt?.[0] ?? "";
+  assert.match(added, /needs nothing from the user, reply in one short line/);
+  assert.match(added, new RegExp(`needs the user's decision, call ${ASK_TOOL}`));
+});
+
 test("the coordinator is told to post decisions to the inbox tool; threads are not", () => {
   const coord = streamOpen(openRequest(coordinator.labels), noInstructions)?.appendSystemPrompt ?? [];
   assert.equal(coord.some((block) => block.includes(ASK_TOOL)), true);

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { threadFromToolCall } from "../shared/thread-calls";
+import { threadFromFinishNotice, threadFromToolCall } from "../shared/thread-calls";
 
 // Shape copied from a real coordinator timeline (paseo logs --json).
 const call = (over: Record<string, unknown> = {}) => ({
@@ -40,4 +40,22 @@ test("other tools, and agents created without a stream label, are left alone", (
   const unlabelled = call({ detail: { type: "unknown", input: { title: "x" }, output: null } });
   assert.equal(threadFromToolCall(unlabelled), undefined);
   assert.equal(threadFromToolCall(call({ detail: { type: "shell", command: "ls" } })), undefined);
+});
+
+const notice = (head: string) =>
+  `${head}\nServer: local\n<agent-response>All tests pass.</agent-response>\n<paseo-message kind="agent-notification" agent-id="x"></paseo-message>`;
+
+test("a thread's finish notice in the coordinator chat becomes that thread's line", () => {
+  assert.deepEqual(threadFromFinishNotice(notice("Agent ef09fc8b-ec6e-4db3-9b73-965bc41202b6 (Fix (flaky) cart test) finished.")), {
+    title: "Fix (flaky) cart test",
+    agentId: "ef09fc8b-ec6e-4db3-9b73-965bc41202b6",
+    workspaceId: null,
+    failed: false,
+  });
+});
+
+test("a finish notice whose thread cannot be read is dropped; a message the user typed is kept", () => {
+  assert.equal(threadFromFinishNotice(notice("Agent somebody finished.")), null);
+  assert.equal(threadFromFinishNotice("Agent 1234 (x) finished. Why did it stop?"), undefined);
+  assert.equal(threadFromFinishNotice("Please fix the cart test"), undefined);
 });
