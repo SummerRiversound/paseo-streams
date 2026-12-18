@@ -21,7 +21,7 @@ import { EmptyNote, GroupHeader, ListRow, useAgo } from "./list-parts";
 import { COLLAPSED, Mark, ResolveButton, type Styles as MarkStyles, makeStyles as makeMarkStyles } from "./sidebar-rows";
 import { openInbox, openThread } from "./navigate";
 import { type Translate, messages } from "./i18n";
-import { InboxCards, useInbox } from "./inbox";
+import { InboxRows, useInbox } from "./inbox";
 import type { InboxItem } from "../shared/inbox";
 
 function makeStyles(theme: PluginTheme, compact: boolean) {
@@ -328,7 +328,7 @@ export function makeThreadsPanel(client: PluginClientContext) {
           </View>
         ) : null}
         {tab === "inbox" ? (
-          <InboxCards
+          <InboxRows
             stream={slug}
             theme={theme}
             onSelect={(item) => openInbox(client, navigation, { workspaceId, coordinatorId: params.agentId, item: item.id })}

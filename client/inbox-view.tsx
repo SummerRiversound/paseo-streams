@@ -6,7 +6,8 @@ import { ScrollView, Text, View } from "react-native";
 import { z } from "zod";
 import { INBOX_FILTERS, type InboxFilter, type InboxItem, inboxFilter, nextAfterAnswer } from "../shared/inbox";
 import { STREAM_LABEL } from "../shared/streams";
-import { type Answered, KindBadge, QuickAnswers, itemFrom, itemText, makeInboxStyles, useAnswered, useInbox, useInboxAnswer } from "./inbox";
+import { type Answered, InboxRow, KindBadge, QuickAnswers, itemFrom, itemText, makeInboxStyles, useAnswered, useInbox, useInboxAnswer } from "./inbox";
+import { EmptyNote } from "./list-parts";
 import { Press } from "./motion";
 import { openThread } from "./navigate";
 import { messages } from "./i18n";
@@ -20,7 +21,7 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     ...makeInboxStyles(theme),
     screen: { flex: 1, flexDirection: "row" as const, backgroundColor: c.surface0 },
     left: compact ? { flex: 1 } : { width: 320, flexGrow: 0, flexShrink: 0, borderRightWidth: 1, borderRightColor: c.border },
-    leftBody: { paddingVertical: 16, paddingHorizontal: 12, gap: 2 },
+    leftBody: { paddingVertical: 16, paddingHorizontal: 14, gap: 2 },
     right: { flex: 1, minWidth: 0 },
     rightBody: { paddingVertical: 22, paddingHorizontal: compact ? 16 : 32, gap: 14 },
     chips: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 6, marginBottom: 8 },
@@ -108,7 +109,7 @@ function Detail(props: {
           ))}
         </View>
       ) : null}
-      <QuickAnswers item={item} styles={styles} onOpenAgent={(target) => onOpen(target.agentId, target.agentWorkspaceId)} onAnswered={onAnswered} />
+      <QuickAnswers item={item} theme={theme} onOpenAgent={(target) => onOpen(target.agentId, target.agentWorkspaceId)} onAnswered={onAnswered} />
       {item.kind === "permission" ? null : (
         <View style={{ gap: 8 }}>
           <Text style={styles.section}>{t("inbox.reply")}</Text>
@@ -222,29 +223,22 @@ export function makeInboxPanel(client: PluginClientContext) {
         ) : loading ? (
           <Text style={styles.note}>{t("loading")}</Text>
         ) : shown.length === 0 ? (
-          <Text style={styles.note}>{t("inbox.empty")}</Text>
+          <EmptyNote icon="CircleCheck" text={t("inbox.empty")} theme={theme} />
         ) : (
-          shown.map((item) => (
-            <Press
-              key={item.id}
-              accessibilityRole="button"
-              accessibilityState={{ selected: item.id === current?.id }}
-              style={[styles.row, item.id === current?.id && styles.rowSelected]}
-              hoverStyle={item.id === current?.id ? undefined : styles.rowHover}
-              pressScale={0.99}
-              onPress={() => setSelected(item.id)}
-            >
-              <View style={styles.top}>
-                <KindBadge kind={item.kind} />
-                <Text style={styles.meta} numberOfLines={1}>
-                  {itemFrom(t, item)}
-                </Text>
-              </View>
-              <Text style={styles.rowText} numberOfLines={2}>
-                {itemText(t, item)}
-              </Text>
-            </Press>
-          ))
+          <View>
+            {shown.map((item, index) => (
+              <InboxRow
+                key={item.id}
+                item={item}
+                theme={theme}
+                selected={item.id === current?.id}
+                first={index === 0}
+                onSelect={(target) => setSelected(target.id)}
+                onOpenAgent={(target) => open(target.agentId, target.agentWorkspaceId)}
+                onAnswered={onAnswered}
+              />
+            ))}
+          </View>
         )}
       </ScrollView>
     );

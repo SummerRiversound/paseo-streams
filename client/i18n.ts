@@ -69,7 +69,6 @@ const en = {
     sentTo: "✓ Sent to {{name}}: {{answer}}",
     done: "Handled {{count}}",
     noneDone: "Nothing handled here yet.",
-    allStreams: "All streams {{count}}",
   },
   archive: {
     menu: "Archive stream",
@@ -179,6 +178,9 @@ const en = {
     needsReply: "Needs reply",
     cost: "Cost",
     lastActivity: "Last activity",
+    recentArtifacts: "Recent artifacts",
+    seeAllInbox: "See everything waiting on you",
+    openThreads: "Show this stream's threads",
   },
   tab: {
     chat: "Chat",
@@ -360,7 +362,6 @@ const ko = {
     sentTo: "✓ {{name}}에 전달함: {{answer}}",
     done: "처리함 {{count}}",
     noneDone: "아직 여기서 처리한 항목이 없습니다.",
-    allStreams: "전체 스트림 {{count}}",
   },
   dialog: {
     titlePlaceholder: "스트림 이름",
@@ -509,6 +510,9 @@ const ko = {
     needsReply: "응답 필요",
     cost: "비용",
     lastActivity: "최근 활동",
+    recentArtifacts: "최근 산출물",
+    seeAllInbox: "기다리는 일 모두 보기",
+    openThreads: "이 스트림의 스레드 보기",
   },
   tab: {
     chat: "채팅",
@@ -727,7 +731,6 @@ const ja = {
     sentTo: "✓ {{name}} に送信しました: {{answer}}",
     done: "対応済み {{count}}",
     noneDone: "対応済みの項目はまだありません。",
-    allStreams: "すべてのストリーム {{count}}",
   },
   archive: {
     menu: "ストリームをアーカイブ",
@@ -835,6 +838,9 @@ const ja = {
     needsReply: "要返信",
     cost: "コスト",
     lastActivity: "最終アクティビティ",
+    recentArtifacts: "最近の成果物",
+    seeAllInbox: "対応待ちをすべて表示",
+    openThreads: "このストリームのスレッドを表示",
   },
   tab: {
     chat: "チャット",
@@ -1049,7 +1055,6 @@ const zhCN = {
     sentTo: "✓ 已发送给 {{name}}：{{answer}}",
     done: "已处理 {{count}}",
     noneDone: "这里还没有已处理的事项。",
-    allStreams: "全部任务流 {{count}}",
   },
   archive: {
     menu: "归档任务流",
@@ -1157,6 +1162,9 @@ const zhCN = {
     needsReply: "待回复",
     cost: "费用",
     lastActivity: "最近活动",
+    recentArtifacts: "最近的产物",
+    seeAllInbox: "查看所有等你处理的事项",
+    openThreads: "查看此任务流的线程",
   },
   tab: {
     chat: "聊天",
@@ -1371,7 +1379,6 @@ const zhTW = {
     sentTo: "✓ 已送給 {{name}}：{{answer}}",
     done: "已處理 {{count}}",
     noneDone: "這裡還沒有已處理的項目。",
-    allStreams: "所有任務流 {{count}}",
   },
   archive: {
     menu: "封存任務流",
@@ -1479,6 +1486,9 @@ const zhTW = {
     needsReply: "需要回覆",
     cost: "費用",
     lastActivity: "最近活動",
+    recentArtifacts: "最近的產出物",
+    seeAllInbox: "查看所有等你處理的事項",
+    openThreads: "查看此任務流的執行緒",
   },
   tab: {
     chat: "聊天",
@@ -1695,7 +1705,6 @@ const es = {
     sentTo: "✓ Enviado a {{name}}: {{answer}}",
     done: "Atendidos {{count}}",
     noneDone: "Aún no has atendido nada aquí.",
-    allStreams: "Todos los flujos {{count}}",
   },
   archive: {
     menu: "Archivar flujo",
@@ -1805,6 +1814,9 @@ const es = {
     needsReply: "Espera respuesta",
     cost: "Coste",
     lastActivity: "Última actividad",
+    recentArtifacts: "Artefactos recientes",
+    seeAllInbox: "Ver todo lo que espera tu respuesta",
+    openThreads: "Ver los hilos de este flujo",
   },
   tab: {
     chat: "Chat",
@@ -2023,7 +2035,6 @@ const ptBR = {
     sentTo: "✓ Enviado para {{name}}: {{answer}}",
     done: "Tratados {{count}}",
     noneDone: "Nada tratado aqui ainda.",
-    allStreams: "Todos os fluxos {{count}}",
   },
   archive: {
     menu: "Arquivar fluxo",
@@ -2133,6 +2144,9 @@ const ptBR = {
     needsReply: "Precisa de resposta",
     cost: "Custo",
     lastActivity: "Última atividade",
+    recentArtifacts: "Artefatos recentes",
+    seeAllInbox: "Ver tudo o que espera por você",
+    openThreads: "Ver as threads deste fluxo",
   },
   tab: {
     chat: "Chat",
@@ -2351,7 +2365,6 @@ const de = {
     sentTo: "✓ An {{name}} gesendet: {{answer}}",
     done: "Erledigt {{count}}",
     noneDone: "Hier ist noch nichts erledigt.",
-    allStreams: "Alle Streams {{count}}",
   },
   archive: {
     menu: "Stream archivieren",
@@ -2461,6 +2474,9 @@ const de = {
     needsReply: "Antwort nötig",
     cost: "Kosten",
     lastActivity: "Letzte Aktivität",
+    recentArtifacts: "Neueste Artefakte",
+    seeAllInbox: "Alles anzeigen, was auf dich wartet",
+    openThreads: "Threads dieses Streams anzeigen",
   },
   tab: {
     chat: "Chat",
@@ -2679,7 +2695,6 @@ const fr = {
     sentTo: "✓ Envoyé à {{name}} : {{answer}}",
     done: "Traités {{count}}",
     noneDone: "Rien n’a encore été traité ici.",
-    allStreams: "Tous les flux {{count}}",
   },
   archive: {
     menu: "Archiver le flux",
@@ -2789,6 +2804,9 @@ const fr = {
     needsReply: "Attend une réponse",
     cost: "Coût",
     lastActivity: "Dernière activité",
+    recentArtifacts: "Artefacts récents",
+    seeAllInbox: "Voir tout ce qui vous attend",
+    openThreads: "Voir les fils de ce flux",
   },
   tab: {
     chat: "Chat",

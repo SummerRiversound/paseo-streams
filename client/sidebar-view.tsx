@@ -12,7 +12,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, type StyleProp, Text, View, type ViewStyle } from "react-native";
 import { type StreamRecord, streamsListRpc } from "../shared/rpc";
 import { type Group, statusBar, statusSections } from "../shared/status";
 import { streamTitle } from "../shared/streams";
@@ -28,7 +28,14 @@ type Mode = "stream" | "status";
 // shortcut: kept in memory only, lost on app reload; move to plugin storage if Paseo adds one for sidebar views
 let lastMode: Mode = "stream";
 
-function StatusBar({ ordered, theme, styles }: { ordered: { group: Group; items: readonly AgentRef[] }[]; theme: PluginTheme; styles: Styles }) {
+/** A stream's thin status bar; `style` places it outside the sidebar (the Streams screen's Summary). */
+export function StatusBar(props: {
+  ordered: { group: Group; items: readonly AgentRef[] }[];
+  theme: PluginTheme;
+  styles: Styles;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { ordered, theme, styles, style } = props;
   const { t } = useTranslation(messages);
   const segments = statusBar(Object.fromEntries(ordered.map(({ group, items }) => [group, items.length])));
   if (segments.length === 0) return null;
@@ -36,7 +43,7 @@ function StatusBar({ ordered, theme, styles }: { ordered: { group: Group; items:
     <View
       accessible
       accessibilityLabel={segments.map(({ key, count }) => `${t(`group.${key}`)} ${count}`).join(", ")}
-      style={styles.bar}
+      style={[styles.bar, style]}
     >
       {segments.map(({ key, count }) => (
         <View key={key} style={{ flex: count, backgroundColor: ringColor(theme, key) }} />
