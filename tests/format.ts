@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { draftShortcutKeys, formatCount, formatUsd } from "../client/format";
+import { draftShortcutKeys, fileIconName, formatCount, formatUsd } from "../client/format";
 
 test("counts follow the app language, not the device's", () => {
   assert.equal(formatCount(16000, "de"), "16.000");
@@ -25,4 +25,19 @@ test("the draft shortcut shows ⌘↩ on Apple devices and Ctrl+Enter elsewhere"
   assert.equal(draftShortcutKeys("web", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"), "Ctrl+Enter");
   assert.equal(draftShortcutKeys("web", "Mozilla/5.0 (X11; Linux x86_64)"), "Ctrl+Enter");
   assert.equal(draftShortcutKeys("android", ""), "Ctrl+Enter");
+});
+
+test("a file's icon follows its extension, in any letter case", () => {
+  assert.equal(fileIconName("notes.md", false), "FileText");
+  assert.equal(fileIconName("Shot.PNG", false), "Image");
+  assert.equal(fileIconName("photo.jpeg", false), "Image");
+  assert.equal(fileIconName("table.tsv", false), "Sheet");
+  assert.equal(fileIconName("budget.xlsx", false), "Sheet");
+  assert.equal(fileIconName("report.pdf", false), "FileType");
+});
+
+test("a folder shows a folder icon and an unknown or missing extension a plain file", () => {
+  assert.equal(fileIconName("docs.md", true), "Folder");
+  assert.equal(fileIconName("script.sh", false), "File");
+  assert.equal(fileIconName("Makefile", false), "File");
 });
