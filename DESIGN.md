@@ -110,6 +110,10 @@ The system font at Paseo's sizes: 20px semibold for a preview's title, 17px for 
 
 Lists follow Paseo's sidebar: a left column 320px wide with a border on its right, rows with a 20px rounded initial, a title, one muted sub-line and a right-aligned time. The right pane is padded 22px by 32px. On compact layouts the list fills the screen and a row opens its preview full screen with a back control.
 
+### Sidebar view
+
+The Streams sidebar view sits in Paseo's sidebar, so it is quieter than the screen: hierarchy comes from size, brightness and indent, not boxes. A **Workspaces** back row (30px, 13px `foregroundMuted`) and a 1px `border` line sit above a **By stream | By status** toggle: a `surface1` track rounded 8px, the selected half `surface2` with 13px weight 500 `foreground` text. By stream is a tree: the stream name at 14px weight 600 in a 32px row, a 3px status bar under it whose segments are waiting (`statusWarning`), working (`accent`), ready and landing (`statusSuccess`) and idle (`foregroundMuted`), then, when open, a 1px `border` guide line, a Coordinator row with an `accent` Bot icon, 12px `foregroundMuted` group headers with a plain right-aligned count, and 30px thread rows at 13px. A thread's one leading mark states its group: a pulsing `statusWarning` dot for waiting, filled 8px dots for working, ready and idle, a merge icon for landing and a check for resolved. Its right side is 12px `foregroundMuted`: the pull request number, else the time since its last activity; on hover it becomes Mark resolved or Reopen. By status lists every stream's threads under 13px section headers with a 6px dot and a `surface2` count chip; idle and resolved share the bottom section, folded. Only waiting rows there take a second line (stream and age); the others show the stream name on the right. Hover is `surface1`, the selected row `surface2`. No hover cards, no bordered chips, no colour beyond the theme's status tokens. The references are in `@docs/design-reference/sidebar/README.md`.
+
 ## Shapes
 
 Rows round at 7px, buttons, tiles and cards at 8px, the initial square at 5px.

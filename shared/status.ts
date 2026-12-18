@@ -79,3 +79,39 @@ export function agoParts(ms: number): { n: number; unit: AgeUnit } {
   if (minutes < 60 * 24) return { n: Math.round(minutes / 60), unit: "h" };
   return { n: Math.round(minutes / (60 * 24)), unit: "d" };
 }
+
+/** A segment of a stream's thin status bar; "ready" also counts landing threads. */
+export type BarKey = "waiting" | "working" | "ready" | "idle";
+
+/** The sidebar's per-stream bar: what needs you, what moves, what awaits review, what sits; resolved left out. */
+export function statusBar(counts: Partial<Record<Group, number>>): { key: BarKey; count: number }[] {
+  const n = (group: Group) => counts[group] ?? 0;
+  const segments: { key: BarKey; count: number }[] = [
+    { key: "waiting", count: n("waiting") },
+    { key: "working", count: n("working") },
+    { key: "ready", count: n("ready") + n("landing") },
+    { key: "idle", count: n("idle") },
+  ];
+  return segments.filter((segment) => segment.count > 0);
+}
+
+/** A section of the sidebar's By status view; "done" holds idle and resolved threads together. */
+export type Section = "waiting" | "working" | "ready" | "landing" | "done";
+const SECTION_OF: Record<Group, Section> = {
+  waiting: "waiting",
+  working: "working",
+  ready: "ready",
+  landing: "landing",
+  idle: "done",
+  resolved: "done",
+};
+const SECTIONS: readonly Section[] = ["waiting", "working", "ready", "landing", "done"];
+
+/** Threads of every stream in the By status view's order, idle before resolved in the bottom section, empty sections left out. */
+export function statusSections<T>(groups: readonly { group: Group; items: readonly T[] }[]): { section: Section; items: T[] }[] {
+  return SECTIONS.map((section) => ({
+    section,
+    items: GROUPS.filter((group) => SECTION_OF[group] === section)
+      .flatMap((group) => groups.find((entry) => entry.group === group)?.items ?? []),
+  })).filter((entry) => entry.items.length > 0);
+}
