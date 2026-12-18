@@ -156,9 +156,10 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     menuBackdrop: { position: (Platform.OS === "web" ? "fixed" : "absolute") as "absolute", top: 0, right: 0, bottom: 0, left: 0 },
     tabs: { flexDirection: "row" as const, alignItems: "center" as const, gap: 20, borderBottomWidth: 1, borderBottomColor: c.border, marginTop: 6 },
     tabGroup: { flexDirection: "row" as const, gap: 20 },
-    // A phone's tab row scrolls sideways; the scroll view clips, so there the underline sits on the border.
-    tabScroll: { flexGrow: 1, flexShrink: 1 },
-    tab: { paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: "transparent", marginBottom: compact ? 0 : -1 },
+    // The tab row scrolls sideways and clips what it holds, so the row itself reaches 1px down over the
+    // bar's border and the selected tab's underline still covers that border.
+    tabScroll: { flexGrow: 1, flexShrink: 1, marginBottom: -1 },
+    tab: { paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: "transparent" },
     tabOn: { borderBottomColor: c.foreground },
     tabText: { color: c.foregroundMuted, fontSize: 13 },
     tabTextOn: { color: c.foreground },
@@ -867,16 +868,16 @@ function LivePreview(props: {
       ) : null}
 
       <View style={styles.tabs} accessibilityRole="tablist" onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}>
-        {compact ? (
-          // A phone has room for about four tabs, so the row scrolls sideways rather than cutting the rest off.
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll} contentContainerStyle={styles.tabGroup}>
-            {tabButtons}
-          </ScrollView>
-        ) : (
-          <View style={styles.tabGroup} onLayout={(event) => setTabsWidth(event.nativeEvent.layout.width)}>
-            {tabButtons}
-          </View>
-        )}
+        {/* A phone or a narrow window has no room for every tab, so the row scrolls sideways rather than cutting the rest off. */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.tabScroll}
+          contentContainerStyle={styles.tabGroup}
+          onContentSizeChange={(width) => setTabsWidth(width)}
+        >
+          {tabButtons}
+        </ScrollView>
         {shown === "chat" && !compact ? (
           <View
             style={styles.sideButtons}
