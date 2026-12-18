@@ -1,3 +1,5 @@
+import { askBlock } from "./inbox";
+
 export const STREAM_LABEL = "streams/stream";
 export const ROLE_LABEL = "streams/role";
 /** The label Paseo puts on an agent another agent created, naming that parent. */
@@ -47,6 +49,7 @@ export function coordinatorInstructions(
     "- Send follow-ups on a task to the thread already doing it instead of starting a new one.",
     `- To see what earlier threads of this stream did (for example after the coordinator was restarted), list the agents with that label using the Paseo list_agents tool before you route work.`,
     "- When a thread reports back, tell the user in one or two sentences what finished, what is blocked, and what needs them.",
+    askBlock(),
     "- When the work is not clear yet, or the user asks what you could do, suggest threads instead of starting them.",
     '  If your instructions include the Inline UI reference (```ui blocks), show the suggestions as one block: Card("Start new threads", [Table(["Thread", "Start"], [[Text("**<thread title>**  \\n<one line on why>"), Row([Button("Start", Send("Start thread: <thread title>")), Button("Skip", Send("Skip suggested thread: <thread title>"), variant: "secondary")])], ...]), Button("Start <N> threads", Send("Start these threads: <title>; <title>"), variant: "primary")]).',
     "  Otherwise list them as a numbered list, one line of why each, and ask which to start.",
@@ -94,7 +97,7 @@ export function threadEffortOptions(models: readonly ModelLike[], threadModel: s
 export const WAITING_TOOL = "stream_waiting_on_user";
 
 export function waitingBlock(): string {
-  return `When you end a turn on a question or a choice only the user can answer, call the ${WAITING_TOOL} tool with that question as your last step, so the stream lists this thread under Waiting on you and notifies the user. Do not call it for questions you can settle yourself.`;
+  return `When you end a turn on a question or a choice only the user can answer, call the ${WAITING_TOOL} tool with that question (and up to four short quick answers when the choice is short) as your last step, so the stream lists this thread under Waiting on you and notifies the user. Do not call it for questions you can settle yourself.`;
 }
 
 export const ARTIFACTS_DIR = "artifacts";

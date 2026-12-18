@@ -6,6 +6,7 @@ import { addStreamNotifications } from "./server/notify";
 import { addPauseGuard } from "./server/paused";
 import { addUntaggedThreadCheck } from "./server/untagged";
 import { addWaitingClear, waitingTool } from "./server/waiting";
+import { answerInbox, askTool, resolveTool } from "./server/inbox";
 import { threadState } from "./server/state";
 import {
   archiveStream,
@@ -41,6 +42,7 @@ import {
   streamsArchivedRpc,
   streamsListRpc,
   threadStateRpc,
+  inboxAnswerRpc,
 } from "./shared/rpc";
 import { STREAM_LABEL, isCoordinator, streamOpen } from "./shared/streams";
 
@@ -48,8 +50,9 @@ export default function contribute(server: PluginServerContext) {
   server.addHook("agent.open.before", async ({ request }) => {
     const opened = streamOpen(request, (stream) => readStream(STREAMS_ROOT, stream));
     const stream = request.labels[STREAM_LABEL];
-    if (!opened || stream === undefined || isCoordinator(request.labels)) return opened;
-    return { ...opened, tools: [...request.tools, waitingTool(server, stream)] };
+    if (!opened || stream === undefined) return opened;
+    const tools = isCoordinator(request.labels) ? [askTool(server, stream), resolveTool()] : [waitingTool(server, stream)];
+    return { ...opened, tools: [...request.tools, ...tools] };
   });
   server.handle(threadStateRpc, threadState);
   server.handle(streamsListRpc, listStreamRecords);
@@ -77,6 +80,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(streamsArchivedRpc, listArchivedStreams);
   server.handle(streamUnarchiveRpc, unarchiveStream);
   server.handle(streamDeleteRpc, deleteStream);
+  server.handle(inboxAnswerRpc, answerInbox);
   const offUntagged = addUntaggedThreadCheck(server);
   const offPause = addPauseGuard(server);
   const offWaiting = addWaitingClear(server);

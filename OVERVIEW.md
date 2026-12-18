@@ -50,6 +50,7 @@ The coordinator is a Claude agent in auto mode on Paseo's default Claude model. 
 
 - Landing means an approved, open pull request; Paseo does not report auto-merge or merge queues.
 - Paseo reports only permissions and errors as needing you, so a thread that ends its turn on a question is under **Waiting on you** only when it calls the plugin's `stream_waiting_on_user` tool, which threads are told to do. The mark clears when the thread's next turn starts.
+- The coordinator posts a decision only you can make with the plugin's `stream_ask_user` tool, with up to four quick answers and the threads it holds up; several can wait at once. Each stays on the coordinator agent until you answer it, which sends your answer to the coordinator, or until the coordinator takes it down after you answered in chat.
 - A thread also resolves on its own when its pull request merges or after a week without activity, unless you reopened it.
 - Threads working in a repository worktree open in their own workspace rather than inside the Overview pane.
 - Plugins cannot open the system file dialog, so files and folders are picked by typing a path.

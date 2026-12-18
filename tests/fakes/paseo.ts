@@ -10,6 +10,7 @@ export interface FakeAgent {
   archivedAt?: string | null;
   status?: "initializing" | "idle" | "running" | "error" | "closed";
   lastUsage?: { totalCostUsd?: number; inputTokens?: number };
+  metadata?: Record<string, unknown>;
 }
 
 /**
@@ -70,6 +71,16 @@ export function fakePaseo(
         send: async (text: string, options?: { activeTurnBehavior?: string }) => {
           calls.push(`send ${id} ${options?.activeTurnBehavior}`);
           sent.push({ to: id, text, activeTurnBehavior: options?.activeTurnBehavior });
+        },
+        /** Like the daemon: top-level keys replace, null removes the key. */
+        setMetadata: async (patch: Record<string, unknown>) => {
+          const agent = byId.get(id)!;
+          const metadata = { ...agent.metadata };
+          for (const [key, value] of Object.entries(patch)) {
+            if (value === null) delete metadata[key];
+            else metadata[key] = value;
+          }
+          agent.metadata = metadata;
         },
         detach: async () => {
           calls.push(`detach ${id}`);

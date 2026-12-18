@@ -14,6 +14,7 @@ import {
   type AgentLike,
   type StreamFiles,
 } from "../shared/streams";
+import { ASK_TOOL } from "../shared/inbox";
 
 const coordinator: AgentLike = {
   id: "coord",
@@ -230,6 +231,13 @@ test("threads are told to call the waiting tool when they end a turn on a questi
   assert.equal(thread.some((block) => block.includes(WAITING_TOOL)), true);
   const coord = streamOpen(openRequest(coordinator.labels), noInstructions)?.appendSystemPrompt ?? [];
   assert.equal(coord.some((block) => block.includes(WAITING_TOOL)), false);
+});
+
+test("the coordinator is told to post decisions to the inbox tool; threads are not", () => {
+  const coord = streamOpen(openRequest(coordinator.labels), noInstructions)?.appendSystemPrompt ?? [];
+  assert.equal(coord.some((block) => block.includes(ASK_TOOL)), true);
+  const thread = streamOpen(openRequest({ [STREAM_LABEL]: "storefront" }), noInstructions)?.appendSystemPrompt ?? [];
+  assert.equal(thread.some((block) => block.includes(ASK_TOOL)), false);
 });
 
 test("the coordinator creates threads with the stream's thread effort when one is set", () => {

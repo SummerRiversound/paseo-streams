@@ -233,3 +233,10 @@ export const streamDeleteRpc = defineRpc({
   input: z.union([z.object({ name: z.string() }), z.object({ folder: z.string() })]),
   output: z.object({ ok: z.literal(true) }),
 });
+
+/** Sends the user's answer to the agent that waits on it: a coordinator's inbox question by id, or a thread's waiting question. */
+export const inboxAnswerRpc = defineRpc({
+  name: "inbox.answer",
+  input: z.object({ agentId: z.string().min(1), questionId: z.string().min(1).optional(), answer: z.string().trim().min(1).max(4000) }),
+  output: z.object({ ok: z.literal(true) }),
+});
