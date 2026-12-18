@@ -65,6 +65,7 @@ test("the avatar shows the title's first character, upper-cased", () => {
 test("an unknown tab param opens the Summary tab", () => {
   assert.equal(tabFromParam(undefined), "summary");
   assert.equal(tabFromParam("nonsense"), "summary");
+  assert.equal(tabFromParam("chat"), "chat");
   assert.equal(tabFromParam("threads"), "threads");
   assert.equal(tabFromParam("artifacts"), "artifacts");
 });

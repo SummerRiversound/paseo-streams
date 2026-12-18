@@ -9,7 +9,10 @@ import {
   useTranslation,
 } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Icon, Modal, WorkspaceRowBadge, useToast } from "@getpaseo/plugin/client/ui";
+import { AgentChat, Icon, Modal, WorkspaceRowBadge, useToast } from "@getpaseo/plugin/client/ui";
+
+// Undefined in Paseo apps older than the embedded chat; there a row opens the coordinator's own tab.
+const EmbeddedChat = AgentChat as typeof AgentChat | undefined;
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -82,6 +85,7 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     leftTitle: { color: c.foreground, fontSize: 17, fontWeight: "600" as const },
     right: { flex: 1, minWidth: 0 },
     rightBody: { paddingVertical: 22, paddingHorizontal: compact ? 16 : 32, gap: 12, flexGrow: 1 },
+    chat: { flex: 1, minHeight: 320, borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" as const },
     row: { flexDirection: "row" as const, alignItems: "center" as const, gap: 10, padding: 8, borderRadius: 7, minHeight: 44 },
     rowHover: { backgroundColor: c.surface1 },
     rowSelected: { backgroundColor: c.surface2 },
@@ -457,6 +461,9 @@ function LivePreview(props: {
   const title = streamTitle(stream);
   const workspaceId = stream.workspaceId ?? "";
   const openable = Boolean(stream.workspaceId && stream.coordinatorId) && !stopped;
+  const chatting = Boolean(EmbeddedChat) && openable;
+  // A stopped coordinator has no chat to show, so its preview starts on the summary.
+  const shown: Tab = tab === "chat" && !chatting ? "summary" : tab;
   const openRow = (threadId: string, threadWorkspaceId: string) =>
     openThread(client, navigation, {
       threadId,
@@ -535,21 +542,27 @@ function LivePreview(props: {
       ) : null}
 
       <View style={styles.tabs} accessibilityRole="tablist">
-        {TABS.map((name) => (
+        {TABS.filter((name) => name !== "chat" || chatting).map((name) => (
           <Press
             key={name}
             accessibilityRole="tab"
-            accessibilityState={{ selected: tab === name }}
-            style={[styles.tab, tab === name && styles.tabOn]}
+            accessibilityState={{ selected: shown === name }}
+            style={[styles.tab, shown === name && styles.tabOn]}
             pressScale={1}
             onPress={() => onTab(name)}
           >
-            <Text style={[styles.tabText, tab === name && styles.tabTextOn]}>{tabLabel(name)}</Text>
+            <Text style={[styles.tabText, shown === name && styles.tabTextOn]}>{tabLabel(name)}</Text>
           </Press>
         ))}
       </View>
 
-      {tab === "summary" ? (
+      {shown === "chat" && EmbeddedChat && stream.coordinatorId ? (
+        <View style={styles.chat}>
+          <EmbeddedChat agentId={stream.coordinatorId} />
+        </View>
+      ) : null}
+
+      {shown === "summary" ? (
         <>
           <View style={styles.metrics}>
             <Metric
@@ -582,7 +595,7 @@ function LivePreview(props: {
         </>
       ) : null}
 
-      {tab === "threads" ? (
+      {shown === "threads" ? (
         activity.total ? (
           <ThreadGroups
             ordered={activity.ordered}
@@ -596,11 +609,11 @@ function LivePreview(props: {
         )
       ) : null}
 
-      {tab === "usage" ? <StreamUsage name={stream.name} theme={theme} /> : null}
+      {shown === "usage" ? <StreamUsage name={stream.name} theme={theme} /> : null}
 
-      {tab === "settings" ? <StreamSettings name={stream.name} theme={theme} /> : null}
+      {shown === "settings" ? <StreamSettings name={stream.name} theme={theme} /> : null}
 
-      {tab === "artifacts" ? (
+      {shown === "artifacts" ? (
         files.data && workspaceId ? (
           <ContextTab
             folder={files.data.folder}
@@ -742,7 +755,7 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
     const changed = useStreamsChanged(onStreamsChanged);
     const [dialogOpen, setDialogOpen] = useState(false);
     const [chosen, setChosen] = useState<Selection | null>(null);
-    const [tab, setTab] = useState<Tab>("summary");
+    const [tab, setTab] = useState<Tab>("chat");
     // Compact layouts show the list or the preview, never both.
     const [previewing, setPreviewing] = useState(false);
     const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -766,7 +779,7 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
     };
     const select = (next: Selection) => {
       setChosen(next);
-      setTab("summary");
+      setTab("chat");
       setPreviewing(true);
     };
 
@@ -823,7 +836,7 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
             theme={theme}
             styles={styles}
             onSelect={() => select({ kind: "live", name: stream.name })}
-            onOpen={stream.workspaceId && stream.coordinatorId ? () => openStream(stream) : undefined}
+            onOpen={!EmbeddedChat && stream.workspaceId && stream.coordinatorId ? () => openStream(stream) : undefined}
           />
         ))}
         {archivedQuery.error ? (
@@ -839,8 +852,12 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
       </ScrollView>
     );
 
+    // The chat scrolls itself and fills the space under the tabs, so it sits in a box that does not scroll.
+    const chatShown = tab === "chat" && Boolean(EmbeddedChat) && pane === "live" && Boolean(liveStream?.workspaceId && liveStream?.coordinatorId);
+    const RightBox = chatShown ? View : ScrollView;
+    const rightBox = chatShown ? { style: [styles.right, styles.rightBody] } : { style: styles.right, contentContainerStyle: styles.rightBody };
     const rightPane = (
-      <ScrollView style={styles.right} contentContainerStyle={styles.rightBody}>
+      <RightBox {...rightBox}>
         {compact ? (
           <Press accessibilityRole="button" style={styles.back} pressScale={1} onPress={() => setPreviewing(false)}>
             <Icon name="ChevronLeft" size={16} color={theme.colors.foregroundMuted} />
@@ -882,7 +899,7 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
             styles={styles}
           />
         ) : null}
-      </ScrollView>
+      </RightBox>
     );
 
     const confirmTarget = liveStream ? { name: liveStream.name } : archivedStream ? { folder: archivedStream.folder } : null;

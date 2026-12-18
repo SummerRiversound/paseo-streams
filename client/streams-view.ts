@@ -3,7 +3,7 @@
 export type Selection = { kind: "live"; name: string } | { kind: "archived"; folder: string };
 export type Pane = "empty" | "live" | "stopped" | "archived";
 
-export const TABS = ["summary", "threads", "artifacts", "usage", "settings"] as const;
+export const TABS = ["chat", "summary", "threads", "artifacts", "usage", "settings"] as const;
 export type Tab = (typeof TABS)[number];
 
 export type Confirm = "archive" | "remove" | "restart";
