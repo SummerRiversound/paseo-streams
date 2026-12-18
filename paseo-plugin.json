@@ -28,7 +28,7 @@
       "description": "灵感来自 Claude Code 中的 Projects：一个协调者聊天启动多个共享指令和记忆的线程，并由概览面板显示每个线程在做什么。"
     },
     "zh-TW": {
-      "name": "工作流",
+      "name": "任務流",
       "description": "靈感來自 Claude Code 的 Projects：一個協調者聊天會啟動共用指示和記憶的執行緒，並由總覽窗格顯示每個執行緒正在做什麼。"
     },
     "es": {
