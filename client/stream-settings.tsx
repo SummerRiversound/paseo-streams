@@ -396,7 +396,7 @@ export function StreamSettings({ name, theme }: { name: string; theme: PluginThe
           />
         </SettingsCard>
       </SettingsSection>
-      <Modal title={t("dialog.addRepo")} open={addingRepo} onOpenChange={setAddingRepo}>
+      <Modal title={t("dialog.addRepoTitle")} open={addingRepo} onOpenChange={setAddingRepo}>
         <PickerBody
           c={theme.colors}
           scroll={false}
