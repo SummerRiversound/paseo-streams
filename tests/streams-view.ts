@@ -9,6 +9,7 @@ import {
   selectionFor,
   selectionFromParams,
   tabFromParam,
+  toggleSide,
 } from "../client/streams-view";
 
 const live = [{ name: "checkout" }, { name: "docs" }];
@@ -84,4 +85,10 @@ test("route params select a live stream, a tab and a confirmation", () => {
   assert.ok(params.at);
   assert.deepEqual(selectionFromParams(params), { kind: "live", name: "checkout" });
   assert.equal(selectionFromParams({}), null);
+});
+
+test("a side button opens its pane beside the chat, and pressing it again closes it", () => {
+  assert.equal(toggleSide(null, "threads"), "threads");
+  assert.equal(toggleSide("threads", "inbox"), "inbox");
+  assert.equal(toggleSide("inbox", "inbox"), null);
 });

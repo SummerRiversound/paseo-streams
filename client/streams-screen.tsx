@@ -13,6 +13,8 @@ import { AgentChat, Icon, Modal, WorkspaceRowBadge, useToast } from "@getpaseo/p
 
 // Undefined in Paseo apps older than the embedded chat; there a row opens the coordinator's own tab.
 const EmbeddedChat = AgentChat as typeof AgentChat | undefined;
+
+const SIDE_ICONS = { threads: "ListTree", inbox: "Inbox", summary: "LayoutGrid", artifacts: "FileText" } as const;
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -34,7 +36,7 @@ import { coordinatorStopped, isThreadOf, streamTitle } from "../shared/streams";
 import { type Group, agoParts } from "../shared/status";
 import { useStreamThreads } from "./stream-threads";
 import { openInbox, openThread, showStream } from "./navigate";
-import { AllStreamsInbox } from "./inbox";
+import { AllStreamsInbox, InboxCards } from "./inbox";
 import { Press } from "./motion";
 import { NewStreamDialog } from "./new-stream-dialog";
 import { BringInPicker } from "./bring-in";
@@ -43,7 +45,9 @@ import { ThreadGroups } from "./threads";
 import { StreamSettings, StreamUsage } from "./stream-settings";
 import {
   type Confirm,
+  SIDES,
   type Selection,
+  type Side,
   TABS,
   type Tab,
   avatarIndex,
@@ -52,6 +56,7 @@ import {
   selectionFor,
   selectionFromParams,
   tabFromParam,
+  toggleSide,
 } from "./streams-view";
 import { type Translate, messages } from "./i18n";
 
@@ -85,7 +90,13 @@ function makeStyles(theme: PluginTheme, compact: boolean) {
     leftTitle: { color: c.foreground, fontSize: 17, fontWeight: "600" as const },
     right: { flex: 1, minWidth: 0 },
     rightBody: { paddingVertical: 22, paddingHorizontal: compact ? 16 : 32, gap: 12, flexGrow: 1 },
-    chat: { flex: 1, minHeight: 320, borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" as const },
+    chatRow: { flex: 1, minHeight: 320, flexDirection: "row" as const, gap: 12 },
+    chat: { flex: 1, minWidth: 0, borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" as const },
+    side: { width: 360, flexGrow: 0, flexShrink: 0, borderWidth: 1, borderColor: c.border, borderRadius: 8 },
+    sideBody: { padding: 14, gap: 12 },
+    sideButtons: { flexDirection: "row" as const, gap: 4, marginLeft: "auto" as const, alignItems: "center" as const },
+    sideButton: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, minHeight: 30, paddingHorizontal: 8, borderRadius: 6 },
+    sideButtonOn: { backgroundColor: c.surface2 },
     row: { flexDirection: "row" as const, alignItems: "center" as const, gap: 10, padding: 8, borderRadius: 7, minHeight: 44 },
     rowHover: { backgroundColor: c.surface1 },
     rowSelected: { backgroundColor: c.surface2 },
@@ -429,6 +440,8 @@ function LivePreview(props: {
   stopped: boolean;
   tab: Tab;
   onTab: (tab: Tab) => void;
+  side: Side | null;
+  onSide: (side: Side | null) => void;
   onConfirm: (kind: Confirm) => void;
   onBringIn: () => void;
   onOpen: OpenStream;
@@ -438,7 +451,7 @@ function LivePreview(props: {
   compact: boolean;
   styles: Styles;
 }) {
-  const { client, stream, stopped, tab, onTab, onConfirm, onBringIn, onOpen, onStreamsChanged, navigation, theme, compact, styles } = props;
+  const { client, stream, stopped, tab, onTab, side, onSide, onConfirm, onBringIn, onOpen, onStreamsChanged, navigation, theme, compact, styles } = props;
   const { t } = useTranslation(messages);
   const toast = useToast();
   const changed = useStreamsChanged(onStreamsChanged);
@@ -474,12 +487,98 @@ function LivePreview(props: {
   const openWorkspace = () => navigation?.openWorkspace({ workspaceId });
   const paused = Boolean(stream.pausedAt);
   const artifacts = files.data?.artifacts ?? [];
+  const sideLabel = (name: Side) => (name === "inbox" ? t("inbox.tab") : name === "threads" ? t("threads") : name === "artifacts" ? t("artifacts") : t("tab.summary"));
   const tabLabel = (name: Tab) =>
     name === "threads"
       ? t("tab.threads", { count: activity.total })
       : name === "artifacts"
         ? t("tab.artifacts", { count: artifacts.length })
         : t(`tab.${name}`);
+
+  // One body per tab, shared by the tab itself and the pane beside the chat.
+  const content = (name: Tab | Side) => {
+    switch (name) {
+      case "summary":
+        return (
+          <>
+            <View style={styles.metrics}>
+              <Metric
+                label={t("preview.needsReply")}
+                value={String(activity.waiting)}
+                color={activity.waiting ? theme.colors.statusWarning : undefined}
+                styles={styles}
+              />
+              <Metric label={t("group.working")} value={String(activity.working)} styles={styles} />
+              <Metric label={t("preview.cost")} value={usage.data ? dollars(usage.data.totalUsd) : usage.isPending ? "…" : "—"} styles={styles} />
+              <Metric
+                label={t("preview.lastActivity")}
+                value={activity.last ? t("screen.lastActivity", { age: ago(t, activity.last) }) : "—"}
+                styles={styles}
+              />
+            </View>
+            <AllStreamsInbox
+              theme={theme}
+              onSelect={(item) => openInbox(client, navigation, { workspaceId: item.coordinatorWorkspaceId, coordinatorId: item.coordinatorId, item: item.id })}
+              onOpenAgent={(item) =>
+                openThread(client, navigation, {
+                  threadId: item.agentId,
+                  threadWorkspaceId: item.agentWorkspaceId,
+                  coordinatorId: item.coordinatorId,
+                  coordinatorWorkspaceId: item.coordinatorWorkspaceId,
+                })
+              }
+            />
+            {workspaceId ? <ArtifactsRow files={artifacts} theme={theme} workspaceId={workspaceId} onOpened={openWorkspace} /> : null}
+          </>
+        );
+      case "threads":
+        return (
+          activity.total ? (
+            <ThreadGroups
+              ordered={activity.ordered}
+              pullRequests={activity.pullRequests}
+              theme={theme}
+              compact={compact}
+              onOpen={openRow}
+            />
+          ) : (
+            <Text style={styles.note}>{t("panel.empty")}</Text>
+          )
+        );
+      case "usage":
+        return <StreamUsage name={stream.name} theme={theme} />;
+      case "settings":
+        return <StreamSettings name={stream.name} theme={theme} />;
+      case "artifacts":
+        return (
+          files.data && workspaceId ? (
+            <ContextTab
+              folder={files.data.folder}
+              context={files.data.context}
+              artifacts={files.data.artifacts}
+              theme={theme}
+              workspaceId={workspaceId}
+              onOpened={openWorkspace}
+            />
+          ) : (
+            <Text style={files.error ? styles.error : styles.note}>
+              {files.error ? t("panel.folderError", { message: files.error.message }) : t("loading")}
+            </Text>
+          )
+        );
+      case "inbox":
+        return (
+          <InboxCards
+            stream={stream.name}
+            theme={theme}
+            onSelect={(item) => openInbox(client, navigation, { workspaceId, coordinatorId: stream.coordinatorId ?? "", item: item.id })}
+            onOpenAgent={(item) => openRow(item.agentId, item.agentWorkspaceId)}
+          />
+        );
+      default:
+        return null;
+    }
+  };
 
   return (
     <>
@@ -554,81 +653,43 @@ function LivePreview(props: {
             <Text style={[styles.tabText, shown === name && styles.tabTextOn]}>{tabLabel(name)}</Text>
           </Press>
         ))}
+        {shown === "chat" && !compact ? (
+          <View style={styles.sideButtons}>
+            {SIDES.map((name) => {
+              const label = sideLabel(name);
+              const on = side === name;
+              return (
+                <Press
+                  key={name}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={on ? t("side.close", { name: label }) : t("side.open", { name: label })}
+                  style={[styles.sideButton, on && styles.sideButtonOn]}
+                  onPress={() => onSide(toggleSide(side, name))}
+                >
+                  <Icon name={SIDE_ICONS[name]} size={14} color={on ? theme.colors.foreground : theme.colors.foregroundMuted} />
+                  <Text style={[styles.tabText, on && styles.tabTextOn]}>{label}</Text>
+                </Press>
+              );
+            })}
+          </View>
+        ) : null}
       </View>
 
       {shown === "chat" && EmbeddedChat && stream.coordinatorId ? (
-        <View style={styles.chat}>
-          <EmbeddedChat agentId={stream.coordinatorId} />
-        </View>
-      ) : null}
-
-      {shown === "summary" ? (
-        <>
-          <View style={styles.metrics}>
-            <Metric
-              label={t("preview.needsReply")}
-              value={String(activity.waiting)}
-              color={activity.waiting ? theme.colors.statusWarning : undefined}
-              styles={styles}
-            />
-            <Metric label={t("group.working")} value={String(activity.working)} styles={styles} />
-            <Metric label={t("preview.cost")} value={usage.data ? dollars(usage.data.totalUsd) : usage.isPending ? "…" : "—"} styles={styles} />
-            <Metric
-              label={t("preview.lastActivity")}
-              value={activity.last ? t("screen.lastActivity", { age: ago(t, activity.last) }) : "—"}
-              styles={styles}
-            />
+        <View style={styles.chatRow}>
+          <View style={styles.chat}>
+            <EmbeddedChat agentId={stream.coordinatorId} />
           </View>
-          <AllStreamsInbox
-            theme={theme}
-            onSelect={(item) => openInbox(client, navigation, { workspaceId: item.coordinatorWorkspaceId, coordinatorId: item.coordinatorId, item: item.id })}
-            onOpenAgent={(item) =>
-              openThread(client, navigation, {
-                threadId: item.agentId,
-                threadWorkspaceId: item.agentWorkspaceId,
-                coordinatorId: item.coordinatorId,
-                coordinatorWorkspaceId: item.coordinatorWorkspaceId,
-              })
-            }
-          />
-          {workspaceId ? <ArtifactsRow files={artifacts} theme={theme} workspaceId={workspaceId} onOpened={openWorkspace} /> : null}
-        </>
-      ) : null}
-
-      {shown === "threads" ? (
-        activity.total ? (
-          <ThreadGroups
-            ordered={activity.ordered}
-            pullRequests={activity.pullRequests}
-            theme={theme}
-            compact={compact}
-            onOpen={openRow}
-          />
-        ) : (
-          <Text style={styles.note}>{t("panel.empty")}</Text>
-        )
-      ) : null}
-
-      {shown === "usage" ? <StreamUsage name={stream.name} theme={theme} /> : null}
-
-      {shown === "settings" ? <StreamSettings name={stream.name} theme={theme} /> : null}
-
-      {shown === "artifacts" ? (
-        files.data && workspaceId ? (
-          <ContextTab
-            folder={files.data.folder}
-            context={files.data.context}
-            artifacts={files.data.artifacts}
-            theme={theme}
-            workspaceId={workspaceId}
-            onOpened={openWorkspace}
-          />
-        ) : (
-          <Text style={files.error ? styles.error : styles.note}>
-            {files.error ? t("panel.folderError", { message: files.error.message }) : t("loading")}
-          </Text>
-        )
-      ) : null}
+          {side && !compact ? (
+            <ScrollView style={styles.side} contentContainerStyle={styles.sideBody}>
+              {content(side)}
+            </ScrollView>
+          ) : null}
+        </View>
+      ) : (
+        content(shown)
+      )}
     </>
   );
 }
@@ -756,6 +817,8 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
     const [dialogOpen, setDialogOpen] = useState(false);
     const [chosen, setChosen] = useState<Selection | null>(null);
     const [tab, setTab] = useState<Tab>("chat");
+    // What shows beside the chat stays open while you move between streams.
+    const [side, setSide] = useState<Side | null>(null);
     // Compact layouts show the list or the preview, never both.
     const [previewing, setPreviewing] = useState(false);
     const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -889,6 +952,8 @@ export function makeStreamsScreen(client: PluginClientContext, onStreamsChanged:
             stopped={stopped}
             tab={tab}
             onTab={setTab}
+            side={side}
+            onSide={setSide}
             onConfirm={setConfirm}
             onBringIn={() => setBringingIn(true)}
             onOpen={openStream}

@@ -8,6 +8,15 @@ export type Tab = (typeof TABS)[number];
 
 export type Confirm = "archive" | "remove" | "restart";
 
+/** What can open beside the coordinator chat on the Streams screen. */
+export const SIDES = ["threads", "inbox", "summary", "artifacts"] as const;
+export type Side = (typeof SIDES)[number];
+
+/** Pressing the open side's button closes it; another side's button switches to that side. */
+export function toggleSide(current: Side | null, pressed: Side): Side | null {
+  return current === pressed ? null : pressed;
+}
+
 /** The current selection while that stream exists, else the first live stream, else none. */
 export function selectionFor(
   live: readonly { name: string }[],
