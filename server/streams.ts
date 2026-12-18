@@ -56,9 +56,8 @@ export async function startCoordinator(paseo: Paseo, root: string, record: Strea
   const options = {
     config: { provider: `claude/${model.id}`, modeId: "auto" },
     title: `${streamTitle(record)} · coordinator`,
-    // Like a Claude project, a stream's agents stay out of Paseo's lists, tabs and notifications;
-    // threads inherit it, Streams shows them and server/notify.ts sends their notifications.
-    background: true,
+    // The coordinator is a visible agent, so boards such as Better Paseo's Tasks show it with its threads
+    // beneath; its threads are started in the background (coordinatorBlock) and stay out of Paseo's lists.
     labels: { [STREAM_LABEL]: record.name, [ROLE_LABEL]: "coordinator" },
   };
   const coordinator = workspaceId

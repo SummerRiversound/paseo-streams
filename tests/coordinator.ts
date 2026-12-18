@@ -122,3 +122,10 @@ test("a coordinator is stopped when none is recorded, it is gone, or it is archi
   assert.equal(coordinatorStopped({ coordinatorId: "c1" }, { archivedAt: null }), false);
   assert.equal(coordinatorStopped({ coordinatorId: "c1" }, {}), false);
 });
+
+test("a stream's coordinator is a visible agent, so the Tasks board can show it with its threads beneath", async () => {
+  const base = root();
+  const { created, context } = fakePaseo();
+  await createStream({ name: "storefront", title: "Storefront", goal: "", repos: [] }, context, base);
+  assert.notEqual(created[0]?.background, true);
+});
