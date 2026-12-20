@@ -92,7 +92,16 @@ function checkRepos(repos: readonly string[]): void {
 
 export function createStreamFolder(
   root: string,
-  input: { name: string; title?: string; goal: string; repos: string[]; context?: string[]; instructions?: string },
+  input: {
+    name: string;
+    title?: string;
+    goal: string;
+    repos: string[];
+    context?: string[];
+    instructions?: string;
+    coordinatorModel?: string;
+    coordinatorThinking?: string;
+  },
 ): StreamRecord {
   if (!isStreamName(input.name)) throw new Error(`Stream name "${input.name}" must be letters, digits, ".", "_" or "-".`);
   checkRepos(input.repos);
@@ -113,8 +122,14 @@ export function createStreamFolder(
     for (let n = 2; existsSync(link); n++) link = join(root, input.name, CONTEXT_DIR, `${base}-${n}`);
     symlinkSync(path, link);
   }
-  const { context: _context, instructions, ...fields } = input;
-  const record: StreamRecord = { ...fields, title: fields.title?.trim() || undefined, createdAt: new Date().toISOString() };
+  const { context: _context, instructions, coordinatorModel, coordinatorThinking, ...fields } = input;
+  const record: StreamRecord = {
+    ...fields,
+    title: fields.title?.trim() || undefined,
+    ...(coordinatorModel?.trim() ? { coordinatorModel: coordinatorModel.trim() } : {}),
+    ...(coordinatorThinking?.trim() ? { coordinatorThinking: coordinatorThinking.trim() } : {}),
+    createdAt: new Date().toISOString(),
+  };
   writeRecord(root, record);
   if (instructions?.trim()) writeFileSync(join(root, input.name, "INSTRUCTIONS.md"), instructions.trim());
   return record;
@@ -150,6 +165,8 @@ export interface StreamPatch {
   title?: string;
   goal?: string;
   repos?: string[];
+  coordinatorModel?: string | null;
+  coordinatorThinking?: string | null;
   threadModel?: string | null;
   threadThinking?: string | null;
   instructions?: string;
@@ -174,6 +191,14 @@ export function updateStream(root: string, name: string, patch: StreamPatch): St
   }
   if (patch.goal !== undefined) next.goal = patch.goal.trim();
   if (patch.repos !== undefined) next.repos = patch.repos;
+  if (patch.coordinatorModel !== undefined) {
+    if (patch.coordinatorModel) next.coordinatorModel = patch.coordinatorModel;
+    else delete next.coordinatorModel;
+  }
+  if (patch.coordinatorThinking !== undefined) {
+    if (patch.coordinatorThinking) next.coordinatorThinking = patch.coordinatorThinking;
+    else delete next.coordinatorThinking;
+  }
   if (patch.threadModel !== undefined) {
     if (patch.threadModel) next.threadModel = patch.threadModel;
     else delete next.threadModel;

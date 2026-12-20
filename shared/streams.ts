@@ -81,15 +81,27 @@ export interface StreamFiles {
 }
 
 export interface ModelLike {
+  provider?: string;
   id: string;
+  qualifiedId?: string;
   isDefault?: boolean;
   thinkingOptions?: readonly { id: string; label: string }[];
 }
 
 /** The efforts the stream's thread model offers; with no thread model set, those of the default model. */
 export function threadEffortOptions(models: readonly ModelLike[], threadModel: string | null): { id: string; label: string }[] {
-  const id = threadModel?.replace(/^claude\//, "");
-  const model = id ? models.find((candidate) => candidate.id === id) : models.find((candidate) => candidate.isDefault);
+  if (!threadModel) {
+    const fallback = models.find((candidate) => candidate.isDefault);
+    return [...(fallback?.thinkingOptions ?? [])];
+  }
+  const slash = threadModel.indexOf("/");
+  const provider = slash > 0 ? threadModel.slice(0, slash) : null;
+  const bareId = slash > 0 ? threadModel.slice(slash + 1) : threadModel;
+  const model =
+    models.find((candidate) => candidate.qualifiedId === threadModel) ??
+    (provider ? models.find((candidate) => candidate.provider === provider && candidate.id === bareId) : undefined) ??
+    models.find((candidate) => !candidate.provider && candidate.id === bareId) ??
+    models.find((candidate) => candidate.id === threadModel);
   return [...(model?.thinkingOptions ?? [])];
 }
 

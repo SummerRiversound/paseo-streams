@@ -2,9 +2,16 @@ import { type PluginClientContext, type PluginSidebarItemProps, useTranslation }
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { Text, View } from "react-native";
 import { Press, PulseDot } from "./client/motion";
+import {
+  makeBoardPanel,
+  makeBoardScreen,
+  makeBoardSidebarItem,
+  makeCoordinatorBoardPill,
+  setKnownCoordinators,
+} from "./client/board";
 import { makeHeaderButtons } from "./client/header";
 import { messages } from "./client/i18n";
-import { SIDEBAR_VIEW, goToStream, openInbox, streamPane } from "./client/navigate";
+import { SIDEBAR_VIEW, goToStream, openBoardPane, openInbox, streamPane } from "./client/navigate";
 import { inboxPanelParams, makeInboxPanel } from "./client/inbox-view";
 import { makeThreadChrome } from "./client/thread-chrome";
 import { addThreadLines } from "./client/thread-line";
@@ -59,13 +66,18 @@ export default function contribute(client: PluginClientContext) {
     void headers.sync();
     client
       .rpc(streamsListRpc, {})
-      .then(({ streams }) => commands.sync(streams))
+      .then(({ streams }) => {
+        setKnownCoordinators(streams);
+        commands.sync(streams);
+      })
       .catch((error) => console.error("Streams: could not update Command Center rows", error));
   };
   sync();
   const timer = setInterval(sync, 30_000);
   client.addScreen({ id: "streams", title: messages.message("streams"), Component: makeStreamsScreen(client, sync) });
+  client.addScreen({ id: "board", title: messages.message("board.title"), Component: makeBoardScreen(client) });
   client.addSidebarHeaderItem({ id: "streams", title: messages.message("streams"), Component: makeStreamsItem(client) });
+  client.addSidebarHeaderItem({ id: "board", title: messages.message("board.title"), Component: makeBoardSidebarItem() });
   client.addSidebarView({
     id: SIDEBAR_VIEW,
     title: messages.message("streams"),
@@ -75,6 +87,16 @@ export default function contribute(client: PluginClientContext) {
   addThreadLines(client);
   const disposeThreadChrome = makeThreadChrome(client);
   client.addAgentPanel({ id: "threads", title: messages.message("overview"), icon: "ListTree", Component: makeThreadsPanel(client) });
+  client.addAgentPanel({ id: "board", title: messages.message("board.title"), icon: "ListTree", Component: makeBoardPanel(client) });
+  // Hosts before 0.21 have no declarative composer pill items.
+  const disposeBoardPill =
+    typeof client.addComposerPillItem === "function"
+      ? client.addComposerPillItem({
+          id: "board",
+          title: messages.message("board.title"),
+          Component: makeCoordinatorBoardPill(client),
+        })
+      : () => {};
   client.addAgentPanel({
     id: "inbox",
     title: messages.message("inbox.tab"),
@@ -101,11 +123,30 @@ export default function contribute(client: PluginClientContext) {
       streamPane(workspaceLayout, agent.id);
     },
   });
+  client.addCommandCenterItem({
+    id: "open-board",
+    title: messages.message("board.openCommand"),
+    icon: "ListTree",
+    context: "global",
+    onSelect({ openScreen }) {
+      openScreen({ screenId: "board" });
+    },
+  });
+  client.addCommandCenterItem({
+    id: "open-board-pane",
+    title: messages.message("board.openInSidebar"),
+    icon: "PanelRight",
+    context: "agent",
+    onSelect({ workspaceLayout, agent }) {
+      openBoardPane(workspaceLayout, agent.id);
+    },
+  });
   return () => {
     clearInterval(timer);
     headers.dispose();
     commands.dispose();
     disposeThreadChrome();
+    disposeBoardPill();
     offNotificationOpen();
   };
 }

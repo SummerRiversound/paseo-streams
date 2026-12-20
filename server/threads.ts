@@ -8,18 +8,18 @@ import { STREAMS_ROOT, listStreams } from "./folders";
 type Output = RpcOutput<typeof streamThreadsRpc>;
 
 /** Lists each stream's threads by its label and groups them the way the Threads panel does. */
-export async function streamThreads(_input: unknown, { paseo }: PluginHandlerContext): Promise<Output> {
+export async function streamThreads(_input: unknown, { paseo }: PluginHandlerContext, root = STREAMS_ROOT): Promise<Output> {
   const now = Date.now();
   const pulls = new Map<string, (PullRequestLike & { url: string }) | null>();
   const pullRequestOf = async (workspaceId: string) => {
     if (!pulls.has(workspaceId)) {
-      const pr = (await paseo.workspaces.ref(workspaceId).refresh())?.githubRuntime?.pullRequest;
+      const pr = (await paseo.workspaces.ref(workspaceId).refresh().catch(() => null))?.githubRuntime?.pullRequest;
       pulls.set(workspaceId, pr ?? null);
     }
     return pulls.get(workspaceId) ?? null;
   };
   const threads: StreamThread[] = [];
-  for (const stream of listStreams(STREAMS_ROOT)) {
+  for (const stream of listStreams(root)) {
     const { workspaceId: coordinatorWorkspaceId, coordinatorId } = stream;
     if (!coordinatorWorkspaceId || !coordinatorId) continue;
     const { entries } = await paseo.agents.list({
@@ -31,7 +31,9 @@ export async function streamThreads(_input: unknown, { paseo }: PluginHandlerCon
       if (agent.id === coordinatorId || isCoordinator(agent.labels) || !agent.workspaceId || agent.archivedAt) continue;
       // Threads beside the coordinator share its workspace, whose pull request is not theirs.
       const pr = agent.workspaceId === coordinatorWorkspaceId ? null : await pullRequestOf(agent.workspaceId);
+      const waitingQuestion = waitingQuestionOf(agent.metadata ?? {});
       const waitsOnPermission = agent.pendingPermissions.length > 0;
+      const failed = agent.status === "error" || agent.attentionReason === "error";
       // The app's lastActivityAt is not on the wire; updatedAt moves with every turn and status change.
       const lastActivityAt = agent.updatedAt;
       threads.push({
@@ -47,13 +49,16 @@ export async function streamThreads(_input: unknown, { paseo }: PluginHandlerCon
             ...agent,
             lastActivityAt,
             attentionReason: waitsOnPermission ? "permission" : (agent.attentionReason ?? null),
-            waitingQuestion: waitingQuestionOf(agent.metadata ?? {}),
+            waitingQuestion,
           },
           pr,
           now,
           resolutionOf(agent.metadata ?? {}),
         ),
         lastActivityAt,
+        waitingQuestion,
+        failed,
+        awaitingPermission: waitsOnPermission,
       });
     }
   }
