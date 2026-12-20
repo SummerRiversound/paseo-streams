@@ -245,7 +245,7 @@ function BoardMark({ row, theme, styles }: { row: BoardRow; theme: PluginTheme; 
         <PulseDot color={color} size={8} />
       ) : row.substatus === "landing" ? (
         <Icon name="GitMerge" size={12} color={color} />
-      ) : row.substatus === "resolved" || row.substatus === "marked_done" ? (
+      ) : row.substatus === "resolved" || row.substatus === "marked_done" || row.substatus === "done" ? (
         <Icon name="CircleCheck" size={12} color={color} />
       ) : (
         <View style={[styles.dot, { backgroundColor: color }]} />

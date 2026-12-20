@@ -1,4 +1,4 @@
-import type { StreamThread } from "./rpc";
+import type { SettledOutcome, StreamThread } from "./rpc";
 import type { Group } from "./status";
 
 /**
@@ -24,7 +24,8 @@ export type BoardSubstatus =
   | "landing"
   | "idle"
   | "resolved"
-  | "marked_done";
+  | "marked_done"
+  | "done";
 
 export interface BoardThreadInput {
   id: string;
@@ -39,6 +40,8 @@ export interface BoardThreadInput {
   waitingQuestion?: string | null;
   failed?: boolean;
   awaitingPermission?: boolean;
+  settledOutcome?: SettledOutcome | null;
+  settledAt?: string | null;
   prNumber?: number;
   prUrl?: string;
 }
@@ -66,26 +69,38 @@ export function isDoneTitle(title: string | null | undefined): boolean {
 }
 
 /**
- * Maps Streams' six groups plus the lowercase "d " title prefix into the three board buckets.
- * Original Streams groups stay intact on each row and in Streams' own views.
+ * Maps Streams' six groups and the completion evidence into the three board buckets. A live or
+ * waiting non-failure task stays Running; an ended turn (settled ledger, "d " title, or resolved)
+ * goes to Completed. Original Streams groups stay intact on each row and in Streams' own views.
  */
-export function boardBucketOf(group: Group, title: string | null | undefined): BoardBucket {
-  if (group === "resolved" || isDoneTitle(title)) return "completed";
-  if (group === "idle") return "idle";
-  return "running";
+export function boardBucketOf(
+  group: Group,
+  title: string | null | undefined,
+  settledOutcome?: SettledOutcome | null,
+  failed = false,
+): BoardBucket {
+  if (group === "working" || group === "ready" || group === "landing") return "running";
+  // Waiting for a reply or permission is still live work. An error is different: it is a settled
+  // dispatch that needs attention, and belongs in Completed with the error substatus.
+  if (group === "waiting") return failed ? "completed" : "running";
+  if (group === "resolved" || settledOutcome || isDoneTitle(title)) return "completed";
+  return "idle";
 }
 
 export function boardSubstatusOf(
-  input: Pick<BoardThreadInput, "group" | "title" | "failed" | "awaitingPermission">,
+  input: Pick<BoardThreadInput, "group" | "title" | "failed" | "awaitingPermission" | "settledOutcome">,
 ): BoardSubstatus {
-  if (input.group === "resolved") return "resolved";
-  if (isDoneTitle(input.title)) return "marked_done";
+  if (input.group === "working" || input.group === "ready" || input.group === "landing") return input.group;
   if (input.group === "waiting") {
     if (input.failed) return "error";
     if (input.awaitingPermission) return "permission";
     return "waiting";
   }
-  return input.group;
+  if (input.group === "resolved") return "resolved";
+  if (input.settledOutcome === "failed") return "error";
+  if (isDoneTitle(input.title)) return "marked_done";
+  if (input.settledOutcome === "completed") return "done";
+  return "idle";
 }
 
 function timestampMs(iso: string): number {
@@ -108,7 +123,7 @@ export function deriveThreadBoard(threads: readonly BoardThreadInput[]): ThreadB
     const markedDoneByTitle = isDoneTitle(thread.title);
     const row: BoardRow = {
       ...thread,
-      bucket: boardBucketOf(thread.group, thread.title),
+      bucket: boardBucketOf(thread.group, thread.title, thread.settledOutcome, thread.failed),
       substatus: boardSubstatusOf(thread),
       markedDoneByTitle,
     };

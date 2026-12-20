@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createStreamFolder, writeRecord } from "../server/folders";
+import { createStreamFolder, listStreams, settleThread, writeRecord } from "../server/folders";
 import { streamThreads } from "../server/threads";
 import {
   BOARD_BUCKETS,
@@ -69,7 +69,7 @@ test("maps all six Streams groups into the three board buckets while preserving 
     item({ id: "t-resolved", group: "resolved", lastActivityAt: "2026-12-20T08:00:00Z" }),
   ]);
 
-  assert.deepEqual(board.counts, { running: 6, completed: 1, idle: 1 });
+  assert.deepEqual(board.counts, { running: 5, completed: 2, idle: 1 });
   assert.equal(board.total, 8);
 
   const running = board.sections[0].items;
@@ -79,18 +79,22 @@ test("maps all six Streams groups into the three board buckets while preserving 
       ["t-working", "working", "working"],
       ["t-waiting", "waiting", "waiting"],
       ["t-perm", "waiting", "permission"],
-      ["t-err", "waiting", "error"],
       ["t-ready", "ready", "ready"],
       ["t-landing", "landing", "landing"],
     ],
   );
-  assert.equal(board.sections[1].items[0]?.group, "resolved");
-  assert.equal(board.sections[1].items[0]?.substatus, "resolved");
+  assert.deepEqual(
+    board.sections[1].items.map((row) => [row.id, row.group, row.substatus]),
+    [
+      ["t-err", "waiting", "error"],
+      ["t-resolved", "resolved", "resolved"],
+    ],
+  );
   assert.equal(board.sections[2].items[0]?.group, "idle");
   assert.equal(board.sections[2].items[0]?.substatus, "idle");
 });
 
-test("threads with lowercase 'd ' title prefix move to completed regardless of idle, working, ready, waiting, or landing group", () => {
+test("lowercase 'd ' moves an inactive thread to completed, while live work stays running", () => {
   const board = deriveThreadBoard([
     item({ id: "d-idle", title: "d clean up cache", group: "idle", lastActivityAt: "2026-12-20T12:00:00Z" }),
     item({ id: "d-working", title: "d ship hotfix", group: "working", lastActivityAt: "2026-12-20T12:02:00Z" }),
@@ -99,12 +103,17 @@ test("threads with lowercase 'd ' title prefix move to completed regardless of i
     item({ id: "upper-idle", title: "D not done", group: "idle", lastActivityAt: "2026-12-20T11:58:00Z" }),
   ]);
 
-  assert.deepEqual(board.counts, { running: 0, completed: 4, idle: 1 });
+  assert.deepEqual(board.counts, { running: 2, completed: 2, idle: 1 });
+  assert.deepEqual(
+    board.sections[0].items.map((row) => [row.id, row.group, row.substatus, row.markedDoneByTitle]),
+    [
+      ["d-working", "working", "working", true],
+      ["d-ready", "ready", "ready", true],
+    ],
+  );
   assert.deepEqual(
     board.sections[1].items.map((row) => [row.id, row.group, row.substatus, row.markedDoneByTitle]),
     [
-      ["d-working", "working", "marked_done", true],
-      ["d-ready", "ready", "marked_done", true],
       ["d-idle", "idle", "marked_done", true],
       ["d-resolved", "resolved", "resolved", true],
     ],
@@ -183,6 +192,67 @@ test("existing Streams six groups and statusSections remain intact", () => {
   );
 });
 
+test("a settled turn moves an idle thread to Completed, including a failed turn", () => {
+  const board = deriveThreadBoard([
+    item({ id: "t-done", group: "idle", settledOutcome: "completed", settledAt: "2026-12-20T12:00:00Z" }),
+    item({ id: "t-failed", group: "idle", settledOutcome: "failed", settledAt: "2026-12-20T12:01:00Z" }),
+    item({ id: "t-older-idle", group: "idle" }),
+  ]);
+
+  assert.deepEqual(board.counts, { running: 0, completed: 2, idle: 1 });
+  assert.deepEqual(
+    board.sections[1].items.map((row) => [row.id, row.substatus, row.settledOutcome]),
+    [
+      ["t-done", "done", "completed"],
+      ["t-failed", "error", "failed"],
+    ],
+  );
+});
+
+test("settledThreads is a bounded latest-outcome ledger and streamThreads exposes it", async () => {
+  const base = mkdtempSync(join(tmpdir(), "streams-settled-"));
+  const record = createStreamFolder(base, { name: "alpha", title: "Alpha", goal: "", repos: [] });
+  writeRecord(base, { ...record, workspaceId: "ws-coord", coordinatorId: "coord-1" });
+  settleThread(base, "alpha", "t-one", "failed");
+  settleThread(base, "alpha", "t-one", "completed");
+  settleThread(base, "alpha", "t-two", "failed");
+  assert.deepEqual(
+    listStreams(base)[0]?.settledThreads?.map((entry) => [entry.id, entry.outcome]),
+    [
+      ["t-one", "completed"],
+      ["t-two", "failed"],
+    ],
+  );
+  assert.ok(listStreams(base)[0]?.settledThreads?.every((entry) => !Number.isNaN(Date.parse(entry.settledAt))));
+
+  const { context } = fakePaseo([
+    {
+      id: "t-one",
+      workspaceId: "ws-wt-1",
+      title: "Finished task",
+      labels: { [STREAM_LABEL]: "alpha" },
+      status: "idle",
+    },
+    {
+      id: "t-two",
+      workspaceId: "ws-wt-2",
+      title: "Failed task",
+      labels: { [STREAM_LABEL]: "alpha" },
+      status: "idle",
+    },
+  ]);
+  const payload = await streamThreads({}, context, base);
+  assert.deepEqual(
+    payload.threads.map((entry) => [entry.id, entry.settledOutcome]),
+    [
+      ["t-one", "completed"],
+      ["t-two", "failed"],
+    ],
+  );
+  const board = boardFromRpc(payload);
+  assert.deepEqual(board.counts, { running: 0, completed: 2, idle: 0 });
+});
+
 test("streamThreads RPC excludes coordinators and emits additive waitingQuestion, failed, and awaitingPermission fields", async () => {
   const base = mkdtempSync(join(tmpdir(), "streams-board-"));
   const record = createStreamFolder(base, { name: "alpha", title: "Alpha", goal: "", repos: [] });
@@ -240,5 +310,5 @@ test("streamThreads RPC excludes coordinators and emits additive waitingQuestion
     ],
   );
   assert.equal(board.sections[1].items[0]?.id, "t-err");
-  assert.equal(board.sections[1].items[0]?.substatus, "marked_done");
+  assert.equal(board.sections[1].items[0]?.substatus, "error");
 });

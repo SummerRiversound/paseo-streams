@@ -17,7 +17,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
-import { type ArchivedStream, type StreamFile, type StreamRecord, streamRecord } from "../shared/rpc";
+import { type ArchivedStream, type SettledOutcome, type StreamFile, type StreamRecord, streamRecord } from "../shared/rpc";
 import { ARTIFACTS_DIR, CONTEXT_DIR, INSTRUCTIONS_LIMIT, type StreamFiles, isStreamName } from "../shared/streams";
 
 // shortcut: every stream lives in ~/Streams/<name>; add a root setting when someone needs another place.
@@ -159,6 +159,22 @@ export function suggestFolders(prefix: string): string[] {
 
 export function writeRecord(root: string, record: StreamRecord): void {
   writeFileSync(join(root, record.name, "stream.json"), `${JSON.stringify(record, null, 2)}\n`);
+}
+
+const SETTLED_HISTORY_LIMIT = 200;
+
+/**
+ * Records that a thread's turn ended, including a failed one. The board reads this shared ledger
+ * after a restart, when the daemon no longer carries a one-shot attention signal. The same thread
+ * replaces its earlier entry; the oldest entries fall off so stream.json stays bounded.
+ */
+export function settleThread(root: string, name: string, id: string, outcome: SettledOutcome): void {
+  if (!isStreamName(name)) return;
+  const record = readRecord(root, name);
+  if (!record) return;
+  const settledThreads = (record.settledThreads ?? []).filter((entry) => entry.id !== id);
+  settledThreads.push({ id, outcome, settledAt: new Date().toISOString() });
+  writeRecord(root, { ...record, settledThreads: settledThreads.slice(-SETTLED_HISTORY_LIMIT) });
 }
 
 export interface StreamPatch {

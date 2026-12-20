@@ -9,6 +9,15 @@ const pullRequest = z.object({
   reviewDecision: z.enum(["pending", "approved", "changes_requested"]).nullable().optional(),
 });
 
+/** The latest ended turn of a thread, recorded by the plugin so Completed survives a daemon restart. */
+export const settledOutcomeSchema = z.enum(["completed", "failed"]);
+export type SettledOutcome = z.infer<typeof settledOutcomeSchema>;
+const settledThread = z.object({
+  id: z.string(),
+  outcome: settledOutcomeSchema,
+  settledAt: z.string(),
+});
+
 /** What the daemon knows about threads that agent snapshots in the app do not carry. */
 export const threadStateRpc = defineRpc({
   name: "threads.state",
@@ -38,6 +47,8 @@ export const streamRecord = z.object({
   pausedAt: z.string().optional(),
   /** Agents the pause interrupted mid-turn, named to the coordinator on resume. */
   pausedAgents: z.array(z.string()).optional(),
+  /** The latest settled turn per thread; bounded history so stream.json stays small. */
+  settledThreads: z.array(settledThread).max(200).optional(),
 });
 export type StreamRecord = z.infer<typeof streamRecord>;
 
@@ -146,6 +157,9 @@ const streamThread = z.object({
   waitingQuestion: z.string().nullable().optional(),
   failed: z.boolean().optional(),
   awaitingPermission: z.boolean().optional(),
+  /** The latest recorded turn result; absent for older threads or one that has never ended. */
+  settledOutcome: settledOutcomeSchema.optional(),
+  settledAt: z.string().optional(),
 });
 export type StreamThread = z.output<typeof streamThread>;
 

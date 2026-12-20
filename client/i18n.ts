@@ -377,6 +377,7 @@ const en = {
       idle: "Idle",
       resolved: "Resolved",
       marked_done: "Marked done",
+      done: "Done",
     },
   },
 };
@@ -1399,6 +1400,7 @@ const zhCN = {
       idle: "空闲",
       resolved: "已解决",
       marked_done: "标记完成",
+      done: "已完成",
     },
   },
 };

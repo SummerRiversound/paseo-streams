@@ -22,6 +22,7 @@ export async function streamThreads(_input: unknown, { paseo }: PluginHandlerCon
   for (const stream of listStreams(root)) {
     const { workspaceId: coordinatorWorkspaceId, coordinatorId } = stream;
     if (!coordinatorWorkspaceId || !coordinatorId) continue;
+    const settled = new Map((stream.settledThreads ?? []).map((entry) => [entry.id, entry]));
     const { entries } = await paseo.agents.list({
       // Threads of a background coordinator are background too.
       filter: { labels: { [STREAM_LABEL]: stream.name }, includeBackground: true },
@@ -34,6 +35,7 @@ export async function streamThreads(_input: unknown, { paseo }: PluginHandlerCon
       const waitingQuestion = waitingQuestionOf(agent.metadata ?? {});
       const waitsOnPermission = agent.pendingPermissions.length > 0;
       const failed = agent.status === "error" || agent.attentionReason === "error";
+      const settledEntry = settled.get(agent.id);
       // The app's lastActivityAt is not on the wire; updatedAt moves with every turn and status change.
       const lastActivityAt = agent.updatedAt;
       threads.push({
@@ -59,6 +61,8 @@ export async function streamThreads(_input: unknown, { paseo }: PluginHandlerCon
         waitingQuestion,
         failed,
         awaitingPermission: waitsOnPermission,
+        settledOutcome: settledEntry?.outcome,
+        settledAt: settledEntry?.settledAt,
       });
     }
   }

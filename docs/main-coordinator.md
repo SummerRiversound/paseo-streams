@@ -8,13 +8,25 @@ All three board surfaces share one pure derivation (`deriveThreadBoard` / `board
 
 Buckets always render in fixed order with exact counts including zero:
 
-| Bucket | zh-CN | Mapped from Streams `Group` / title rule |
+| Bucket | zh-CN | Mapped from activity, settlement ledger, Streams `Group`, and title |
 | --- | --- | --- |
-| `running` | 进行中 | `working`, `waiting`, `ready`, `landing` (unless title starts with `d `) |
-| `completed` | 已完成 | `group === "resolved"` **or** thread title starts with lowercase `d ` |
-| `idle` | 空闲 | `group === "idle"` and title does not start with `d ` |
+| `running` | 进行中 | `working`, `ready`, `landing`, or a non-failed `waiting` thread — live work outranks a stale `d ` prefix |
+| `completed` | 已完成 | a recorded `settledOutcome`, `group === "resolved"`, failed `waiting`, or an inactive thread whose title starts with lowercase `d ` |
+| `idle` | 空闲 | `group === "idle"` with neither a recorded settlement nor a lowercase `d ` title |
 
 Original six Streams groups (`ready`, `waiting`, `working`, `landing`, `idle`, `resolved`) and `statusSections` remain untouched on Streams' own views and are preserved on each `BoardRow`.
+
+### Settlement after a thread's turn ends
+
+`server/notify.ts` records the outcome of each ended background thread turn in the stream's
+`stream.json` through `settleThread` (`server/folders.ts`). The entry is
+`{ id, outcome: "completed" | "failed", settledAt }`; the latest outcome replaces the earlier entry
+for the same thread and the ledger is capped at 200 entries. `server/threads.ts` joins this ledger
+onto the live `streams.threads` RPC payload, so **Completed survives a coordinator or daemon
+restart** rather than depending on transient attention flags. Active states still win: a new turn
+on the same thread appears under Running until it ends again. Failed threads stay under Completed
+with `error` so they remain visible rather than disappearing into Idle. The existing lowercase
+`d ` title convention is still honoured for inactive threads without a ledger entry.
 
 ### Per-Row Observability (Substatus)
 
@@ -29,6 +41,7 @@ Each row surfaces a status mark, thread title, secondary status line, stream con
 - `idle` -> 空闲 / Idle
 - `resolved` -> 已解决 / Resolved
 - `marked_done` -> 标记完成 / Marked done (triggered by lowercase `d ` title prefix)
+- `done` -> 已完成 / Done (a settled successful turn)
 
 Rows inside each bucket sort newest `lastActivityAt` first with deterministic `id` tie-breaking. When a background refresh fails after data has loaded, last known rows stay visible with a non-blocking stale-data banner and retry action.
 
@@ -73,7 +86,7 @@ npm test
 
 Test coverage added in this fork:
 
-- `tests/board.ts`: three-bucket zero counts, strict lowercase `d ` matching across `idle`/`working`/`ready`/`resolved`, all six group mappings and substatuses, newest-first sorting, PR attachment rules, preservation of `GROUPS`/`statusSections`, and `streamThreads` RPC additive fields.
+- `tests/board.ts`: three-bucket zero counts, strict lowercase `d ` matching and active-state precedence, all six group mappings and substatuses, settled Completed/failed outcomes and the bounded deduplicating ledger, newest-first sorting, PR attachment rules, preservation of `GROUPS`/`statusSections`, and `streamThreads` RPC additive fields.
 - `tests/models.ts`: qualified ID parsing, snapshot filtering (disabled/unavailable/non-selectable/legacy), provider-neutral effort matching (`antigravity/gemini-4-neon` + `xhigh`), provider-safe `modeId` selection, snapshot `listModels` backfill resilience, and end-to-end `createStream` / `restartStream` / `updateStream` / `askDraftModel` on an Antigravity-only host without Claude.
 
 Install locally into Paseo from this checkout:
