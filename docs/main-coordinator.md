@@ -2,6 +2,16 @@
 
 This extension builds on upstream `SummerRiversound/paseo-streams` v0.6.0 (commit `8afb70d`) while keeping manifest `id: "streams"` and all existing Streams workflows intact.
 
+![Docked Thread board showing Running 0 / Completed 1 / Idle 0](assets/main-coordinator/board.png)
+
+![Collapsed composer Thread board popover with the completed thread](assets/main-coordinator/popover.png)
+
+Live check (Paseo 0.21.6 daemon, 0.22.1 web client): a coordinator created one background
+thread with `create_agent`; the thread replied and its `agent.turn.after` ledger entry moved it
+from Idle into Completed. Both the pill/popover and the docked side-pane board showed
+`Running 0 · Completed 1 · Idle 0`, including after a full page reload and a
+`paseo plugin reload streams`.
+
 ## Three-Bucket Thread Board Model (`shared/board.ts`)
 
 All three board surfaces share one pure derivation (`deriveThreadBoard` / `boardFromRpc`) over `streams.threads` RPC data (15-second poll plus debounced invalidation on `paseo.agents.subscribe`). Coordinators are excluded; threads in both worktree workspaces and coordinator workspaces are included.
@@ -100,3 +110,4 @@ paseo plugin install "$PWD"
 - Upstream repository: `https://github.com/SummerRiversound/paseo-streams`
 - Base release / commit: `v0.6.0` (`8afb70d`)
 - License: MIT
+- Upstream contribution branch: `https://github.com/vecyang1/paseo-streams/tree/feat/thread-board-provider-neutral`
