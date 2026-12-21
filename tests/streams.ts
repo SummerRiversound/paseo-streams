@@ -221,6 +221,12 @@ test("a tagged thread, or a child of an agent that is no coordinator, makes no n
   assert.equal(untaggedThreadNote({}, {}, null), null);
 });
 
+test("the label note names a quote-escaped key so the coordinator can repair it instead of repeating the mistake", () => {
+  const note = untaggedThreadNote({ '"streams/stream"': "storefront" }, coordinator.labels, "Fix checkout") ?? "";
+  assert.match(note, /used the key/);
+  assert.match(note, /must be exactly streams\/stream, without quote marks or backslashes/);
+});
+
 test("stream labels of an agent fall back to its coordinator parent's stream", () => {
   assert.deepEqual(streamLabelsOf({}, coordinator.labels), { [STREAM_LABEL]: "storefront" });
   assert.deepEqual(streamLabelsOf({ x: "1" }, { [STREAM_LABEL]: "storefront" }), { x: "1" });

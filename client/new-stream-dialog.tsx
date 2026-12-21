@@ -6,11 +6,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Text, View, useWindowDimensions } from "react-native";
 import { type StreamRecord, streamCreateRpc, streamDraftRpc, streamsListRpc } from "../shared/rpc";
 import { type DraftField, type RepoCandidate, type StreamDraft, applyDraft, ruleDraft, withAiDraft } from "../shared/draft";
+import { defaultCatalogModel } from "../shared/models";
 import { folderNameFor, isStreamName } from "../shared/streams";
 import { draftShortcutKeys } from "./format";
 import { messages } from "./i18n";
 import { Press } from "./motion";
 import { OWN_FOLDERS, PathChip, PathPicker } from "./repo-picker";
+import { ModelPickerModal, summarizeModelSelection, useProviderCatalog } from "./thread-model-picker";
 
 type Picker = "repos" | "context" | null;
 
@@ -140,6 +142,10 @@ export function NewStreamDialog(props: {
   const [editingFolder, setEditingFolder] = useState(false);
   const [context, setContext] = useState<string[]>([]);
   const [picker, setPicker] = useState<Picker>(null);
+  const [coordinatorModel, setCoordinatorModel] = useState<string | null>(null);
+  const [coordinatorThinking, setCoordinatorThinking] = useState<string | null>(null);
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const providers = useProviderCatalog();
   const candidates = useRepoCandidates();
   const list = useRpc(streamsListRpc);
   const existing = useQuery({ queryKey: ["streams", "list"], queryFn: () => list({}) });
@@ -194,10 +200,22 @@ export function NewStreamDialog(props: {
     setEditingFolder(false);
     setContext([]);
     setPicker(null);
+    setCoordinatorModel(null);
+    setCoordinatorThinking(null);
+    setModelPickerOpen(false);
   };
   const mutation = useMutation({
     mutationFn: () =>
-      create({ name, title: title.trim(), goal: draft.goal.trim(), repos: draft.repos, context, instructions: draft.instructions }),
+      create({
+        name,
+        title: title.trim(),
+        goal: draft.goal.trim(),
+        repos: draft.repos,
+        context,
+        instructions: draft.instructions,
+        ...(coordinatorModel ? { coordinatorModel } : {}),
+        ...(coordinatorThinking ? { coordinatorThinking } : {}),
+      }),
     onSuccess: async (stream) => {
       await queryClient.invalidateQueries({ queryKey: ["streams", "list"] });
       reset();
@@ -231,6 +249,16 @@ export function NewStreamDialog(props: {
     setPicker(null);
   };
   const lines = draft.instructions.split("\n").filter((line) => line.trim()).length;
+  const fallbackModel = providers.data ? defaultCatalogModel(providers.data) : null;
+  const unsetCoordinatorLabel = fallbackModel
+    ? t("settings.coordinatorAutoWithModel", { model: `${fallbackModel.provider.label} / ${fallbackModel.model.label}` })
+    : t("settings.coordinatorAuto");
+  const coordinatorSummary = summarizeModelSelection(
+    providers.data,
+    coordinatorModel,
+    coordinatorThinking,
+    unsetCoordinatorLabel,
+  );
   // While the AI writes, a field the rules filled shows ✓ and an empty one "Writing…".
   const status = (filled: boolean) => (ai !== "drafting" ? "" : filled ? "  ✓" : `  · ${t("dialog.writing")}`);
 
@@ -353,6 +381,18 @@ export function NewStreamDialog(props: {
               style={[styles.field, { minHeight: 96 }]}
             />
           ) : null}
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel={`${t("settings.coordinatorModel")}: ${coordinatorSummary}`}
+            style={styles.collapsed}
+            onPress={() => setModelPickerOpen(true)}
+          >
+            <Text style={[styles.chipText, { flex: 1, marginRight: 8 }]} numberOfLines={1}>
+              {t("settings.coordinatorModel")}{" "}
+              <Text style={styles.muted}>· {coordinatorSummary}</Text>
+            </Text>
+            <Text style={styles.muted}>{t("dialog.change")}</Text>
+          </Press>
         </>
       ) : null}
       {mutation.error ? <Text style={styles.error}>{t("dialog.createError", { message: plainError(mutation.error) })}</Text> : null}
@@ -411,23 +451,48 @@ export function NewStreamDialog(props: {
   );
 
   return (
-    <Modal title={t("newStream")} open={open} onOpenChange={onModalChange}>
-      {wide ? (
-        <Modal.Content>
-          {fields}
-          {footer}
-        </Modal.Content>
-      ) : (
-        // In a phone sheet the fields scroll and the buttons stay pinned below them.
-        <Modal.Content scrollable={false} contentContainerStyle={{ padding: 0, gap: 0 }}>
-          <View style={{ flex: 1, minHeight: 0 }}>
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 24 }} keyboardShouldPersistTaps="handled">
-              {fields}
-            </ScrollView>
-            <View style={{ paddingHorizontal: 24, paddingBottom: 16 }}>{footer}</View>
-          </View>
-        </Modal.Content>
-      )}
-    </Modal>
+    <>
+      <Modal title={t("newStream")} open={open} onOpenChange={onModalChange}>
+        {wide ? (
+          <Modal.Content>
+            {fields}
+            {footer}
+          </Modal.Content>
+        ) : (
+          // In a phone sheet the fields scroll and the buttons stay pinned below them.
+          <Modal.Content scrollable={false} contentContainerStyle={{ padding: 0, gap: 0 }}>
+            <View style={{ flex: 1, minHeight: 0 }}>
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 24 }} keyboardShouldPersistTaps="handled">
+                {fields}
+              </ScrollView>
+              <View style={{ paddingHorizontal: 24, paddingBottom: 16 }}>{footer}</View>
+            </View>
+          </Modal.Content>
+        )}
+      </Modal>
+      <ModelPickerModal
+        theme={theme}
+        open={modelPickerOpen}
+        onOpenChange={setModelPickerOpen}
+        title={t("settings.coordinatorModel")}
+        providers={providers.data}
+        providersError={providers.error}
+        model={coordinatorModel}
+        thinking={coordinatorThinking}
+        defaultChoiceLabel={t("settings.coordinatorAuto")}
+        defaultChoiceHint={
+          fallbackModel
+            ? t("settings.coordinatorAutoHintWithModel", {
+                model: `${fallbackModel.provider.label} / ${fallbackModel.model.label}`,
+              })
+            : t("settings.coordinatorAutoHint")
+        }
+        autoEffortLabel={t("settings.effortDefault")}
+        onApply={({ model, thinking }) => {
+          setCoordinatorModel(model);
+          setCoordinatorThinking(thinking);
+        }}
+      />
+    </>
   );
 }

@@ -4,7 +4,7 @@ import { type NotifyEvent, streamNotification } from "../shared/notify";
 import { STREAM_LABEL, isCoordinator, streamLabelsOf, streamTitle } from "../shared/streams";
 
 const isStreamAgent = (labels: Record<string, string>) => labels[STREAM_LABEL] !== undefined;
-import { STREAMS_ROOT, listStreams } from "./folders";
+import { STREAMS_ROOT, listStreams, settleThread } from "./folders";
 
 type Paseo = Parameters<Parameters<PluginServerContext["addHook"]>[1]>[1]["paseo"];
 
@@ -47,6 +47,16 @@ export function addStreamNotifications(server: PluginServerContext) {
   const offTurn = server.addHook("agent.turn.after", async ({ agent, turnId, outcome }, { paseo }) => {
     if (!agent.background) return;
     const labels = await labelsOf(paseo, agent);
+    const settled = outcome.kind === "failed" ? "failed" : outcome.kind === "completed" ? "completed" : null;
+    const streamName = labels[STREAM_LABEL];
+    if (settled && streamName && !isCoordinator(labels)) {
+      try {
+        settleThread(STREAMS_ROOT, streamName, agent.id, settled);
+      } catch (error) {
+        // A ledger write must not swallow the report or leave an unhandled hook rejection.
+        console.error("[streams] could not record the settled thread", error);
+      }
+    }
     const text =
       outcome.kind === "failed"
         ? outcome.error.message

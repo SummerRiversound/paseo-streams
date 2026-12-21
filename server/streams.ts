@@ -15,6 +15,7 @@ import type {
   streamUsageRpc,
   UsageRow,
 } from "../shared/rpc";
+import { loadProviderCatalog, pickCoordinatorModel } from "../shared/models";
 import {
   PARENT_LABEL,
   PAUSE_MESSAGE,
@@ -46,15 +47,26 @@ export async function listStreamRecords(): Promise<{ streams: StreamRecord[] }> 
 type Paseo = PluginHandlerContext["paseo"];
 
 /**
- * Starts the stream's coordinator, in auto mode on Paseo's default Claude model, and records it in
- * stream.json. Given a workspace it starts there; otherwise in a new workspace titled after the stream.
+ * Starts the stream's coordinator on the configured provider/model (or the first available model as
+ * fallback) and records it in stream.json. Given a workspace it starts there; otherwise in a new
+ * workspace titled after the stream.
  */
 export async function startCoordinator(paseo: Paseo, root: string, record: StreamRecord, workspaceId?: string): Promise<StreamRecord> {
-  const models = (await paseo.providers.listModels("claude")).models ?? [];
-  const model = models.find((candidate) => candidate.isDefault) ?? models[0];
-  if (!model) throw new Error("Paseo lists no Claude model for the coordinator.");
+  const catalog = await loadProviderCatalog(paseo.providers);
+  const chosen = pickCoordinatorModel(catalog, record.coordinatorModel, record.coordinatorThinking);
+  if (!chosen) {
+    throw new Error(
+      record.coordinatorModel
+        ? `Configured coordinator model "${record.coordinatorModel}" is not available on this host.`
+        : "Paseo lists no available model for the coordinator.",
+    );
+  }
   const options = {
-    config: { provider: `claude/${model.id}`, modeId: "auto" },
+    config: {
+      provider: chosen.qualifiedId,
+      ...(chosen.modeId ? { modeId: chosen.modeId } : {}),
+      ...(chosen.thinkingOptionId ? { thinkingOptionId: chosen.thinkingOptionId } : {}),
+    },
     title: `${streamTitle(record)} · coordinator`,
     // The coordinator is a visible agent, so boards such as Better Paseo's Tasks show it with its threads
     // beneath; its threads are started in the background (coordinatorBlock) and stay out of Paseo's lists.
@@ -91,6 +103,8 @@ export async function createStream(
     repos: input.repos.map((repo) => repo.trim()).filter(Boolean),
     context: input.context,
     instructions: input.instructions,
+    coordinatorModel: input.coordinatorModel,
+    coordinatorThinking: input.coordinatorThinking,
   });
   try {
     return await startCoordinator(paseo, root, record);

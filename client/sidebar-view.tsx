@@ -284,16 +284,28 @@ export function makeStreamsSidebarView(client: PluginClientContext) {
       <ScrollView contentContainerStyle={styles.list}>
         {views ? (
           <>
-            <Press
-              hoverStyle={styles.hover}
-              accessibilityRole="button"
-              accessibilityLabel={t("sidebar.showWorkspaces")}
-              style={styles.back}
-              onPress={() => void views.selectDefault()}
-            >
-              <Icon name="ArrowLeft" size={14} color={theme.colors.foregroundMuted} />
-              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>{t("sidebar.workspaces")}</Text>
-            </Press>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 12 }}>
+              <Press
+                hoverStyle={styles.hover}
+                accessibilityRole="button"
+                accessibilityLabel={t("sidebar.showWorkspaces")}
+                style={styles.back}
+                onPress={() => void views.selectDefault()}
+              >
+                <Icon name="ArrowLeft" size={14} color={theme.colors.foregroundMuted} />
+                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>{t("sidebar.workspaces")}</Text>
+              </Press>
+              <Press
+                hoverStyle={styles.hover}
+                accessibilityRole="button"
+                accessibilityLabel={t("board.title")}
+                style={{ flexDirection: "row", alignItems: "center", gap: 4, height: 28, paddingHorizontal: 8, borderRadius: 7 }}
+                onPress={() => client.openScreen({ screenId: "board" })}
+              >
+                <Icon name="ListTree" size={13} color={theme.colors.foregroundMuted} />
+                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{t("board.title")}</Text>
+              </Press>
+            </View>
             <View style={styles.separator} />
           </>
         ) : null}

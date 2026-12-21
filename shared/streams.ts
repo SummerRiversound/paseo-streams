@@ -45,7 +45,7 @@ export function coordinatorInstructions(
   lines.push(
     "- Answer quick questions yourself, here.",
     "- Hand each piece of real work to a thread: create a new agent with the Paseo create_agent tool, one agent per task, and say which thread got it.",
-    `- Every thread you create carries the label {"${STREAM_LABEL}": "${stream}"} (create_agent labels), keeps notifyOnFinish on, so its report comes back to you, and is created with background: true, so it stays out of Paseo's workspace list and shows under the stream.`,
+    `- Every thread you create carries the label {"${STREAM_LABEL}": "${stream}"} (create_agent labels). The labels object's key is exactly ${STREAM_LABEL} — do not include quote marks or backslashes in the key. Keep notifyOnFinish on, so its report comes back to you, and create it with background: true, so it stays out of Paseo's workspace list and shows under the stream.`,
     "- Send follow-ups on a task to the thread already doing it instead of starting a new one.",
     `- To see what earlier threads of this stream did (for example after the coordinator was restarted), list the agents with that label using the Paseo list_agents tool before you route work.`,
     `- When a thread's report needs nothing from the user, reply in one short line on what finished. When it needs the user's decision, call ${ASK_TOOL} with that question instead of explaining it in chat, and say in one line that it is in the inbox.`,
@@ -81,15 +81,27 @@ export interface StreamFiles {
 }
 
 export interface ModelLike {
+  provider?: string;
   id: string;
+  qualifiedId?: string;
   isDefault?: boolean;
   thinkingOptions?: readonly { id: string; label: string }[];
 }
 
 /** The efforts the stream's thread model offers; with no thread model set, those of the default model. */
 export function threadEffortOptions(models: readonly ModelLike[], threadModel: string | null): { id: string; label: string }[] {
-  const id = threadModel?.replace(/^claude\//, "");
-  const model = id ? models.find((candidate) => candidate.id === id) : models.find((candidate) => candidate.isDefault);
+  if (!threadModel) {
+    const fallback = models.find((candidate) => candidate.isDefault);
+    return [...(fallback?.thinkingOptions ?? [])];
+  }
+  const slash = threadModel.indexOf("/");
+  const provider = slash > 0 ? threadModel.slice(0, slash) : null;
+  const bareId = slash > 0 ? threadModel.slice(slash + 1) : threadModel;
+  const model =
+    models.find((candidate) => candidate.qualifiedId === threadModel) ??
+    (provider ? models.find((candidate) => candidate.provider === provider && candidate.id === bareId) : undefined) ??
+    models.find((candidate) => !candidate.provider && candidate.id === bareId) ??
+    models.find((candidate) => candidate.id === threadModel);
   return [...(model?.thinkingOptions ?? [])];
 }
 
@@ -186,7 +198,11 @@ export function untaggedThreadNote(
 ): string | null {
   if (labels[STREAM_LABEL] !== undefined || !isCoordinator(parentLabels)) return null;
   const label = `{"${STREAM_LABEL}": "${parentLabels[STREAM_LABEL]}"}`;
-  return `Streams: the thread "${title ?? "untitled"}" you just created has no ${label} label, so it started without the stream's instructions and memory and stays out of the stream's lists. Archive it and create it again with that label.`;
+  const malformedKey = Object.keys(labels).find((key) => key.replace(/["'\\]/g, "") === STREAM_LABEL);
+  const keyHint = malformedKey
+    ? ` The labels object used the key ${JSON.stringify(malformedKey)}; the key must be exactly ${STREAM_LABEL}, without quote marks or backslashes.`
+    : "";
+  return `Streams: the thread "${title ?? "untitled"}" you just created has no ${label} label, so it started without the stream's instructions and memory and stays out of the stream's lists.${keyHint} Archive it and create it again with that label.`;
 }
 
 /** The note for a coordinator that started a thread without background: true, which shows it in Paseo's lists. */

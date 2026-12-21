@@ -9,6 +9,15 @@ const pullRequest = z.object({
   reviewDecision: z.enum(["pending", "approved", "changes_requested"]).nullable().optional(),
 });
 
+/** The latest ended turn of a thread, recorded by the plugin so Completed survives a daemon restart. */
+export const settledOutcomeSchema = z.enum(["completed", "failed"]);
+export type SettledOutcome = z.infer<typeof settledOutcomeSchema>;
+const settledThread = z.object({
+  id: z.string(),
+  outcome: settledOutcomeSchema,
+  settledAt: z.string(),
+});
+
 /** What the daemon knows about threads that agent snapshots in the app do not carry. */
 export const threadStateRpc = defineRpc({
   name: "threads.state",
@@ -28,6 +37,9 @@ export const streamRecord = z.object({
   createdAt: z.string(),
   workspaceId: z.string().optional(),
   coordinatorId: z.string().optional(),
+  coordinatorModel: z.string().optional(),
+  /** Thinking option id (effort) the coordinator starts with. */
+  coordinatorThinking: z.string().optional(),
   threadModel: z.string().optional(),
   /** Thinking option id (effort) new threads start with. */
   threadThinking: z.string().optional(),
@@ -35,6 +47,8 @@ export const streamRecord = z.object({
   pausedAt: z.string().optional(),
   /** Agents the pause interrupted mid-turn, named to the coordinator on resume. */
   pausedAgents: z.array(z.string()).optional(),
+  /** The latest settled turn per thread; bounded history so stream.json stays small. */
+  settledThreads: z.array(settledThread).max(200).optional(),
 });
 export type StreamRecord = z.infer<typeof streamRecord>;
 
@@ -54,6 +68,10 @@ export const streamCreateRpc = defineRpc({
     context: z.array(z.string().min(1)).max(20).optional(),
     /** Written to INSTRUCTIONS.md; the same 16,000-character cap as the Settings tab. */
     instructions: z.string().max(16_000).optional(),
+    /** Provider-qualified model id for the coordinator (e.g. "antigravity/gemini-4-neon"). */
+    coordinatorModel: z.string().max(200).optional(),
+    /** Thinking option id (effort) for the coordinator (e.g. "xhigh"). */
+    coordinatorThinking: z.string().max(50).optional(),
   }),
   output: streamRecord,
 });
@@ -116,6 +134,8 @@ export const streamUpdateRpc = defineRpc({
     title: z.string().max(80).optional(),
     goal: z.string().max(500).optional(),
     repos: z.array(z.string().min(1)).max(20).optional(),
+    coordinatorModel: z.string().max(200).nullable().optional(),
+    coordinatorThinking: z.string().max(50).nullable().optional(),
     threadModel: z.string().max(200).nullable().optional(),
     threadThinking: z.string().max(50).nullable().optional(),
     instructions: z.string().optional(),
@@ -134,6 +154,12 @@ const streamThread = z.object({
   coordinatorWorkspaceId: z.string(),
   group: z.enum(["ready", "waiting", "working", "landing", "idle", "resolved"]),
   lastActivityAt: z.string(),
+  waitingQuestion: z.string().nullable().optional(),
+  failed: z.boolean().optional(),
+  awaitingPermission: z.boolean().optional(),
+  /** The latest recorded turn result; absent for older threads or one that has never ended. */
+  settledOutcome: settledOutcomeSchema.optional(),
+  settledAt: z.string().optional(),
 });
 export type StreamThread = z.output<typeof streamThread>;
 

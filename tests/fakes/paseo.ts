@@ -1,4 +1,5 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
+import type { SnapshotProviderLike } from "../../shared/models";
 import { PARENT_LABEL } from "../../shared/streams";
 
 export interface FakeAgent {
@@ -26,14 +27,22 @@ export interface FakeAgent {
 export function fakePaseo(
   agents: FakeAgent[] = [],
   archivedWorkspaces: string[] = [],
-  options: { finish?: { status: "idle" | "error" | "permission" | "timeout"; lastMessage: string | null; error: string | null } } = {},
+  options: {
+    finish?: { status: "idle" | "error" | "permission" | "timeout"; lastMessage: string | null; error: string | null };
+    providersSnapshot?: readonly SnapshotProviderLike[];
+  } = {},
 ) {
   const byId = new Map(agents.map((agent) => [agent.id, { ...agent }]));
   const workspaces = new Set(agents.map((agent) => agent.workspaceId).filter((id) => !archivedWorkspaces.includes(id)));
   const calls: string[] = [];
   /** Messages sent to agents, with how each meets a running turn. */
   const sent: { to: string; text: string; activeTurnBehavior?: string }[] = [];
-  const created: { cwd?: string; background?: boolean; prompt?: string; config: { provider: string; modeId?: string } }[] = [];
+  const created: {
+    cwd?: string;
+    background?: boolean;
+    prompt?: string;
+    config: { provider: string; modeId?: string; thinkingOptionId?: string };
+  }[] = [];
   let next = 0;
   const handle = (agent: FakeAgent) => ({
     id: agent.id,
@@ -53,13 +62,30 @@ export function fakePaseo(
     return handle(agent);
   };
   const paseo = {
-    providers: { listModels: async () => ({ models: [{ id: "claude-opus-5-5", isDefault: true }, { id: "claude-sonnet-5-5" }] }) },
+    providers: options.providersSnapshot
+      ? {
+          snapshot: async () => ({ entries: [...options.providersSnapshot!] }),
+          listModels: async (provider: string) => ({
+            models: options.providersSnapshot!.find((entry) => entry.provider === provider)?.models ?? [],
+          }),
+        }
+      : {
+          listModels: async () => ({ models: [{ id: "claude-opus-5-5", isDefault: true }, { id: "claude-sonnet-5-5" }] }),
+        },
     agents: {
       list: async ({ filter }: { filter?: { labels?: Record<string, string>; includeArchived?: boolean } }) => ({
         entries: [...byId.values()]
           .filter((agent) => filter?.includeArchived || !agent.archivedAt)
           .filter((agent) => Object.entries(filter?.labels ?? {}).every(([key, value]) => agent.labels[key] === value))
-          .map((agent) => ({ agent: { status: "idle", updatedAt: "2026-12-18T09:00:00.000Z", ...agent, archivedAt: agent.archivedAt ?? null } })),
+          .map((agent) => ({
+            agent: {
+              status: "idle",
+              updatedAt: "2026-12-18T09:00:00.000Z",
+              pendingPermissions: [],
+              ...agent,
+              archivedAt: agent.archivedAt ?? null,
+            },
+          })),
         pageInfo: { hasMore: false, nextCursor: null },
       }),
       create: async (options: { title?: string; labels?: Record<string, string> } & (typeof created)[number]) => {
@@ -114,8 +140,9 @@ export function fakePaseo(
           return { title };
         },
         agents: {
-          create: async (options: { title?: string; labels?: Record<string, string> }) => {
+          create: async (options: { title?: string; labels?: Record<string, string>; config?: (typeof created)[number]["config"] }) => {
             if (!workspaces.has(id)) throw new Error(`Workspace ${id} has no available directory`);
+            if (options.config) created.push({ config: options.config });
             return add(id, options);
           },
         },

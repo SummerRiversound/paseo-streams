@@ -14,7 +14,7 @@ Streams is an independent plugin, not made by or affiliated with Anthropic.
 paseo plugin add git:SummerRiversound/paseo-streams
 ```
 
-Requires Paseo 0.19.1 or later with the Claude provider. [OVERVIEW.md](OVERVIEW.md) describes the screens, the files a stream keeps and what data goes where.
+Requires Paseo 0.19.1 or later with any enabled Paseo agent provider. [OVERVIEW.md](OVERVIEW.md) describes the screens, the files a stream keeps and what data goes where. See [docs/main-coordinator.md](docs/main-coordinator.md) for the three-bucket Thread Board and provider-neutral coordinator/thread model selection, and [CHANGELOG.md](CHANGELOG.md) for fork changes over upstream v0.6.0 (`8afb70d`).
 
 ## Develop
 

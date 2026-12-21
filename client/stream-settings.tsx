@@ -1,4 +1,4 @@
-import { usePaseo, useRpc, useTranslation } from "@getpaseo/plugin/client";
+import { useRpc, useTranslation } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import {
   Icon,
@@ -31,13 +31,15 @@ import { Press } from "./motion";
 import { messages } from "./i18n";
 import { PickerBody, PickerButtons, pickerListHeight } from "./pickers";
 import { PathPicker, RepoRow } from "./repo-picker";
-import { ThreadModelRow } from "./thread-model-picker";
+import { CoordinatorModelRow, ThreadModelRow, useProviderCatalog } from "./thread-model-picker";
 
 type Styles = ReturnType<typeof makeStyles>;
 type Patch = {
   title?: string;
   goal?: string;
   repos?: string[];
+  coordinatorModel?: string | null;
+  coordinatorThinking?: string | null;
   threadModel?: string | null;
   threadThinking?: string | null;
   instructions?: string;
@@ -195,17 +197,13 @@ export function StreamSettings({ name, theme }: { name: string; theme: PluginThe
   const { height } = useWindowDimensions();
   const read = useRpc(streamReadRpc);
   const update = useRpc(streamUpdateRpc);
-  const paseo = usePaseo();
   const toast = useToast();
   const queryClient = useQueryClient();
   const stream = useQuery({
     queryKey: ["streams", "settings", name],
     queryFn: () => read({ name }),
   });
-  const models = useQuery({
-    queryKey: ["streams", "claude-models"],
-    queryFn: async () => (await paseo.providers.listModels("claude")).models ?? [],
-  });
+  const providers = useProviderCatalog();
   // Drafts of the General section; null means unchanged from what is saved.
   const [goal, setGoal] = useState<string | null>(null);
   const [title, setTitle] = useState<string | null>(null);
@@ -294,10 +292,18 @@ export function StreamSettings({ name, theme }: { name: string; theme: PluginThe
               />
             </View>
           </View>
+          <CoordinatorModelRow
+            theme={theme}
+            providers={providers.data}
+            providersError={providers.error}
+            coordinatorModel={record.coordinatorModel ?? null}
+            coordinatorThinking={record.coordinatorThinking ?? null}
+            onApply={(patch) => save.mutate(patch)}
+          />
           <ThreadModelRow
             theme={theme}
-            models={models.data}
-            modelsError={models.error}
+            providers={providers.data}
+            providersError={providers.error}
             threadModel={record.threadModel ?? null}
             threadThinking={record.threadThinking ?? null}
             onApply={(patch) => save.mutate(patch)}

@@ -1,5 +1,6 @@
-import type { PluginClientContext, PluginHostNavigationActions } from "@getpaseo/plugin/client";
+import { type PluginClientContext, type PluginHostNavigationActions, openExternalUrl } from "@getpaseo/plugin/client";
 import { AgentChat } from "@getpaseo/plugin/client/ui";
+import type { BoardRow } from "../shared/board";
 import { selectParams } from "./streams-view";
 
 /** Undefined in Paseo apps older than the embedded chat; there threads and streams open in their workspace tabs. */
@@ -10,6 +11,9 @@ export const SIDEBAR_VIEW = "streams";
 
 /** The Threads panel's tab id; `open` takes the plugin-local "threads". */
 export const THREADS_PANEL = "streams/threads";
+
+/** The Thread Board agent panel's tab id; `open` takes the plugin-local "board". */
+export const BOARD_PANEL = "streams/board";
 
 type Layout = ReturnType<PluginClientContext["workspaceLayout"]>;
 
@@ -90,6 +94,60 @@ export function showStream(
 ) {
   streamPane(client.workspaceLayout(stream.workspaceId), stream.coordinatorId);
   navigation?.openWorkspace({ workspaceId: stream.workspaceId });
+}
+
+/**
+ * Opens the Thread Board agent panel beside the coordinator chat (right split when no side pane exists),
+ * reusing an already-open board tab if present.
+ */
+export function openBoardPane(layout: Layout, coordinatorId: string): string | null {
+  const state = layout.get();
+  const chatPane =
+    state.tabs.find((tab) => tab.panelId === "paseo/agent" && tab.params.agentId === coordinatorId)?.paneId ??
+    state.focusedPaneId;
+  const target = { panelId: "board", params: { agentId: coordinatorId } };
+  const existing = state.tabs.find((tab) => tab.panelId === BOARD_PANEL);
+  if (existing) {
+    return layout.open(target, existing.paneId ? { placement: { type: "pane", paneId: existing.paneId } } : undefined).paneId;
+  }
+  const side = state.panes.find((pane) => pane.kind === "main" && pane.id !== chatPane);
+  if (side) return layout.open(target, { placement: { type: "pane", paneId: side.id } }).paneId;
+  if (chatPane) return layout.open(target, { placement: { type: "split", paneId: chatPane, side: "right", size: 0.36 } }).paneId;
+  return layout.open(target).paneId;
+}
+
+/**
+ * Opens a thread row from any board surface (full screen, side pane, or composer pill popover),
+ * supporting threads in both worktree workspaces and the coordinator's workspace.
+ */
+export function openBoardThread(
+  client: PluginClientContext,
+  navigation: PluginHostNavigationActions | undefined,
+  row: Pick<BoardRow, "id" | "workspaceId" | "stream">,
+  context: { workspaceId?: string; hostId?: string } = {},
+) {
+  if (navigation?.openAgent) {
+    navigation.openAgent({ agentId: row.id });
+    return;
+  }
+  if (context.workspaceId && row.workspaceId === context.workspaceId) {
+    try {
+      client.workspaceLayout(context.workspaceId).open(
+        { panelId: "paseo/agent", params: { agentId: row.id } },
+        { placement: { type: "beside" } },
+      );
+      return;
+    } catch {
+      // Fall through to deep link or Streams screen fallback below.
+    }
+  }
+  if (context.hostId) {
+    void openExternalUrl(`paseo://h/${encodeURIComponent(context.hostId)}/agent/${encodeURIComponent(row.id)}`).catch(() =>
+      goToStream(client, row.stream, row.id),
+    );
+    return;
+  }
+  goToStream(client, row.stream, row.id);
 }
 
 /**
