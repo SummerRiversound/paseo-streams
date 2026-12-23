@@ -28,7 +28,7 @@ test("the coordinator chat on screen names its stream", () => {
     "ws-docs": { tabs: [chat("co-docs")], focusedTabId: "chat-co-docs" },
     "ws-shop": { tabs: [chat("co-shop")], focusedTabId: "chat-co-shop" },
   });
-  assert.deepEqual(streamOnScreen(client, [docs, shop]), { name: "shop", chat: true });
+  assert.deepEqual(streamOnScreen(client, [docs, shop]), { name: "shop", coordinator: true });
 });
 
 test("a session outside any stream names no stream", () => {
@@ -37,50 +37,50 @@ test("a session outside any stream names no stream", () => {
   assert.equal(streamOnScreen(host(null, workspaces), [docs]), null);
 });
 
-test("the wide inbox and a thread in a stream's workspace are not its coordinator chat", () => {
+test("the coordinator's Overview or Inbox counts as the coordinator, a thread in its workspace does not", () => {
   const inbox = { id: "inbox", panelId: "streams/inbox", params: { agentId: "co-docs" } };
   const client = host("co-docs", { "ws-docs": { tabs: [chat("co-docs"), inbox], focusedTabId: "inbox" } });
-  assert.deepEqual(streamOnScreen(client, [docs]), { name: "docs", chat: false });
+  assert.deepEqual(streamOnScreen(client, [docs]), { name: "docs", coordinator: true });
   const thread = host("thread", { "ws-docs": { tabs: [chat("co-docs"), chat("thread")], focusedTabId: "chat-thread" } });
-  assert.deepEqual(streamOnScreen(thread, [docs]), { name: "docs", chat: false });
+  assert.deepEqual(streamOnScreen(thread, [docs]), { name: "docs", coordinator: false });
 });
 
-const docsChat = { name: "docs", chat: true };
+const docsCoordinator = { name: "docs", coordinator: true };
 
 function arrivals() {
   const opened: string[] = [];
   return { opened, see: makeArrivals((stream) => opened.push(stream)) };
 }
 
-test("coming to a stream's coordinator chat opens the stream once", () => {
+test("coming to a stream's coordinator opens the stream once", () => {
   const { see, opened } = arrivals();
-  see(docsChat);
-  see(docsChat);
+  see(docsCoordinator);
+  see(docsCoordinator);
   assert.deepEqual(opened, ["docs"]);
 });
 
 test("pressing the same stream again after leaving it opens it again", () => {
   const { see, opened } = arrivals();
-  see(docsChat);
+  see(docsCoordinator);
   see(null);
-  see(docsChat);
-  see({ name: "shop", chat: true });
+  see(docsCoordinator);
+  see({ name: "shop", coordinator: true });
   assert.deepEqual(opened, ["docs", "docs", "shop"]);
 });
 
-test("moving from a thread or the inbox to the coordinator chat in the same workspace stays there", () => {
+test("moving from a thread to the coordinator chat in the same workspace stays there", () => {
   const { see, opened } = arrivals();
-  see({ name: "docs", chat: false });
-  see(docsChat);
+  see({ name: "docs", coordinator: false });
+  see(docsCoordinator);
   assert.deepEqual(opened, []);
 });
 
 test("opening the workspace itself, or going back to it, stays there; a later press opens the stream", () => {
   const { see, opened } = arrivals();
   stayInWorkspace(10_000);
-  see(docsChat, 10_200);
+  see(docsCoordinator, 10_200);
   assert.deepEqual(opened, []);
   see(null, 14_000);
-  see(docsChat, 15_000);
+  see(docsCoordinator, 15_000);
   assert.deepEqual(opened, ["docs"]);
 });

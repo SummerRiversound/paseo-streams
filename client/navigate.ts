@@ -54,6 +54,7 @@ export function openInbox(
     { panelId: "inbox", params: { agentId: target.coordinatorId, item: target.item, at: String(Date.now()) } },
     chatPane ? { placement: { type: "pane", paneId: chatPane } } : undefined,
   );
+  stayInWorkspace();
   navigation?.openWorkspace({ workspaceId: target.workspaceId });
 }
 

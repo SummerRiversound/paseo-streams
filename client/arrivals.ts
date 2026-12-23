@@ -1,10 +1,10 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import type { StreamRecord } from "../shared/rpc";
 
-/** The stream whose workspace is on screen, and whether that workspace shows the coordinator chat. */
+/** The stream whose workspace is on screen, and whether it shows the coordinator (its chat, Overview or Inbox) or a thread. */
 export interface OnScreen {
   name: string;
-  chat: boolean;
+  coordinator: boolean;
 }
 
 /**
@@ -21,25 +21,24 @@ export function streamOnScreen(
   for (const { name, workspaceId, coordinatorId } of streams) {
     if (!workspaceId || !coordinatorId) continue;
     const { tabs, focusedTabId } = client.workspaceLayout(workspaceId).get();
-    const shown = tabs.find((tab) => tab.id === focusedTabId);
-    const agentId = shown?.params.agentId;
+    const agentId = tabs.find((tab) => tab.id === focusedTabId)?.params.agentId;
     if (typeof agentId !== "string" || !client.composers({ agentId }).includes(focused)) continue;
-    return { name, chat: shown?.panelId === "paseo/agent" && agentId === coordinatorId };
+    return { name, coordinator: agentId === coordinatorId };
   }
   return null;
 }
 
-/** How long after `stayInWorkspace` a chat still counts as reached by it; the workspace opens right after. */
+/** How long after `stayInWorkspace` a workspace still counts as opened by it; it comes on screen right after. */
 const STAY_MS = 1_000;
 let stayAt = -Infinity;
 
-/** Call when the user asked for the workspace itself: by the Streams screen's Open, or by going back to it. */
+/** Call when the user asked for the workspace itself: by the Streams screen's Open, by the wide inbox, or by going back. */
 export function stayInWorkspace(now = Date.now()) {
   stayAt = now;
 }
 
 /**
- * Opens a stream when the user comes to its coordinator chat from elsewhere, such as its row in Paseo's
+ * Opens a stream when the user comes to its coordinator from elsewhere, such as its row in Paseo's
  * workspace list. Moving between tabs of the stream's workspace stays there.
  */
 export function makeArrivals(open: (stream: string) => void) {
@@ -47,6 +46,6 @@ export function makeArrivals(open: (stream: string) => void) {
   return (next: OnScreen | null, now = Date.now()) => {
     const arrived = next !== null && next.name !== current;
     current = next?.name ?? null;
-    if (arrived && next.chat && now - stayAt >= STAY_MS) open(next.name);
+    if (arrived && next.coordinator && now - stayAt >= STAY_MS) open(next.name);
   };
 }
