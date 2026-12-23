@@ -4,7 +4,8 @@ import { Text, View } from "react-native";
 import { Press, PulseDot } from "./client/motion";
 import { makeHeaderButtons } from "./client/header";
 import { messages } from "./client/i18n";
-import { SIDEBAR_VIEW, goToStream, openInbox, streamPane } from "./client/navigate";
+import { EmbeddedChat, SIDEBAR_VIEW, goToStream, openInbox, streamPane } from "./client/navigate";
+import { OpenFromList } from "./client/open-from-list";
 import { inboxPanelParams, makeInboxPanel } from "./client/inbox-view";
 import { makeThreadChrome } from "./client/thread-chrome";
 import { addThreadLines } from "./client/thread-line";
@@ -21,7 +22,7 @@ function makeStreamsItem(client: PluginClientContext) {
   return function StreamsItem({ currentScreen, openScreen, theme }: PluginSidebarItemProps) {
     const waiting = useWaitingCount();
     const { t } = useTranslation(messages);
-    return (
+    const row = (
       <SidebarRow
         icon="Waves"
         label={t("streams")}
@@ -48,6 +49,12 @@ function makeStreamsItem(client: PluginClientContext) {
           </View>
         }
       />
+    );
+    return (
+      <>
+        {row}
+        {EmbeddedChat ? <OpenFromList client={client} currentScreen={currentScreen} /> : null}
+      </>
     );
   };
 }

@@ -1,5 +1,6 @@
 import type { PluginClientContext, PluginHostNavigationActions } from "@getpaseo/plugin/client";
 import { AgentChat } from "@getpaseo/plugin/client/ui";
+import { stayInWorkspace } from "./arrivals";
 import { selectParams } from "./streams-view";
 
 /** Undefined in Paseo apps older than the embedded chat; there threads and streams open in their workspace tabs. */
@@ -89,6 +90,7 @@ export function showStream(
   stream: { workspaceId: string; coordinatorId: string },
 ) {
   streamPane(client.workspaceLayout(stream.workspaceId), stream.coordinatorId);
+  stayInWorkspace();
   navigation?.openWorkspace({ workspaceId: stream.workspaceId });
 }
 
