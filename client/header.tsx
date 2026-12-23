@@ -176,7 +176,10 @@ function menuButton(
  */
 export function makeHeaderButtons(client: PluginClientContext) {
   // In the mock's order: the way back, the stream menu, then the Threads toggle, then settings.
-  const registered = new Map<string, { coordinatorId: string; buttons: PluginButtonRegistration<PluginText>[] }>();
+  const registered = new Map<
+    string,
+    { coordinatorId: string; menu: PluginButtonRegistration<PluginText>; buttons: PluginButtonRegistration<PluginText>[] }
+  >();
   const remove = (workspaceId: string) => {
     for (const button of registered.get(workspaceId)?.buttons ?? []) button.remove();
     registered.delete(workspaceId);
@@ -192,25 +195,27 @@ export function makeHeaderButtons(client: PluginClientContext) {
       const menu = menuButton(client, stream, streams, () => void sync());
       const existing = registered.get(workspaceId);
       if (existing?.coordinatorId === coordinatorId) {
-        existing.buttons[0]?.update(menu);
+        existing.menu.update(menu);
         continue;
       }
       // A coordinator restarted in the same workspace needs a Threads toggle bound to the new agent.
       if (existing) remove(workspaceId);
-      registered.set(workspaceId, { coordinatorId, buttons: [
-        // Paseo gives plugins no back navigation, so the coordinator's workspace leads back itself:
-        // to the Streams screen with this stream selected, where its chat opens.
-        client.addHeaderButton({
-          id: "back",
-          workspaceId,
-          button: {
-            title: messages.message("preview.back"),
-            icon: "ArrowLeft",
-            label: messages.message("streams"),
-            behavior: { kind: "action", onPress: () => client.openScreen({ screenId: "streams", params: selectParams(stream.name) }) },
-          },
-        }),
-        client.addHeaderButton({ id: "stream", workspaceId, button: menu }),
+      // Paseo gives plugins no back navigation, so the coordinator's workspace leads back itself:
+      // to the Streams screen with this stream selected, where its chat opens.
+      const back = client.addHeaderButton({
+        id: "back",
+        workspaceId,
+        button: {
+          title: messages.message("preview.back"),
+          icon: "ArrowLeft",
+          label: messages.message("streams"),
+          behavior: { kind: "action", onPress: () => client.openScreen({ screenId: "streams", params: selectParams(stream.name) }) },
+        },
+      });
+      const streamMenu = client.addHeaderButton({ id: "stream", workspaceId, button: menu });
+      registered.set(workspaceId, { coordinatorId, menu: streamMenu, buttons: [
+        back,
+        streamMenu,
         client.addHeaderButton({
           id: "threads",
           workspaceId,
